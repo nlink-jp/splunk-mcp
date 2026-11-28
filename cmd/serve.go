@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"fmt"
 	"os"
 	"os/signal"
@@ -30,6 +32,14 @@ var serveCmd = &cobra.Command{
 	RunE:  runServe,
 }
 
+// notifyContext is signal.NotifyContext, and serveStdin and serveStdout the
+// process's streams; tests stand in for them.
+var (
+	notifyContext           = signal.NotifyContext
+	serveStdin    io.Reader = os.Stdin
+	serveStdout   io.Writer = os.Stdout
+)
+
 func runServe(cmd *cobra.Command, args []string) error {
 	cfg, err := resolveConfig(configPath)
 	if err != nil {
@@ -53,21 +63,23 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	tr := transport.NewStdioTransport(os.Stdin, os.Stdout)
-	srv := mcpserver.New("splunk-mcp", Version, tr, logger)
-	tools.Register(srv, c, cfg, logger)
+	srv := newServer(transport.NewStdioTransport(serveStdin, serveStdout), logger, c, cfg)
 
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	ctx, cancel := notifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
 	logger.Info("splunk-mcp serving", "host", cfg.Host, "version", Version)
-	if err := srv.Serve(ctx); err != nil {
-		if errors.Is(err, context.Canceled) {
-			return nil
-		}
-		return err
-	}
-	return nil
+	// Serve returns nil for EOF and for a signal's cancellation.
+	return srv.Serve(ctx)
+}
+
+// newServer builds the MCP server that serve runs. It is the only place in
+// this package that constructs one, so a test that drives it sees what the
+// binary answers.
+func newServer(tr *transport.StdioTransport, logger *slog.Logger, c *client.Client, cfg *config.Config) *mcpserver.Server {
+	srv := mcpserver.New("splunk-mcp", Version, tr, logger)
+	tools.Register(srv, c, cfg, logger)
+	return srv
 }
 
 // resolveConfig loads the explicit path if given, then $SPLUNK_MCP_CONFIG,

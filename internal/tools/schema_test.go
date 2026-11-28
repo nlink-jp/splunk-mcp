@@ -1,15 +1,16 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nlink-jp/mcp"
 
 	"github.com/nlink-jp/splunk-mcp/internal/config"
 	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
@@ -35,32 +36,24 @@ type listedTool struct {
 // descriptors, and tools/list never enters a handler.
 func registeredTools(t *testing.T) []listedTool {
 	t.Helper()
-	in := bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n")
-	var out bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := mcpserver.New("splunk-mcp", "test", transport.NewStdioTransport(in, &out), logger)
-	Register(srv, nil, config.Default(), logger)
+	cl := openServer(t, newTestServer)
+	var out []listedTool
+	for _, raw := range listTools(t, cl) {
+		var lt listedTool
+		if err := json.Unmarshal(raw, &lt); err != nil {
+			t.Fatalf("decode tools/list entry %s: %v", raw, err)
+		}
+		out = append(out, lt)
+	}
+	return out
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Serve(ctx); err != nil {
-		t.Fatalf("serve: %v", err)
-	}
-	var resp struct {
-		Result struct {
-			Tools []listedTool `json:"tools"`
-		} `json:"result"`
-		Error *struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
-		t.Fatalf("decode tools/list reply %q: %v", out.String(), err)
-	}
-	if resp.Error != nil {
-		t.Fatalf("tools/list returned an error: %s", resp.Error.Message)
-	}
-	return resp.Result.Tools
+// newTestServer is the production registry on a server with a nil client.
+func newTestServer(tr *transport.StdioTransport) *mcpserver.Server {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	srv := mcpserver.New("splunk-mcp", "test", tr, logger)
+	Register(srv, nil, config.Default(), logger)
+	return srv
 }
 
 // TestEveryToolSchemaIsClosed is the arch test organization ADR-021 §10
@@ -141,33 +134,7 @@ func TestContractToolListMatchesTheRegistry(t *testing.T) {
 // asserting the wrong thing. Only calls that must be refused go through here.
 func callTool(t *testing.T, name, args string) (string, bool) {
 	t.Helper()
-	req := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`+"\n", name, args)
-	in := bytes.NewBufferString(req)
-	var out bytes.Buffer
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := mcpserver.New("splunk-mcp", "test", transport.NewStdioTransport(in, &out), logger)
-	Register(srv, nil, config.Default(), logger)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Serve(ctx); err != nil {
-		t.Fatalf("serve: %v", err)
-	}
-	var resp struct {
-		Result struct {
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-			IsError bool `json:"isError"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
-		t.Fatalf("decode tools/call reply %q: %v", out.String(), err)
-	}
-	if len(resp.Result.Content) == 0 {
-		t.Fatalf("tools/call reply carries no content: %s", out.String())
-	}
-	return resp.Result.Content[0].Text, resp.Result.IsError
+	return callText(t, openServer(t, newTestServer), name, args)
 }
 
 // TestEveryToolRefusesAnUnknownArgument is the enforcing half of org ADR-021
@@ -244,7 +211,6 @@ func TestMalformedArgumentsAreRefused(t *testing.T) {
 	}{
 		{"number for string", "get_results", `{"sid":1}`},
 		{"string for integer", "get_results", `{"sid":"abc","max_rows":"all"}`},
-		{"array for object", "get_results", `["abc"]`},
 		{"number for string", "run_query", `{"query":1}`},
 		{"string for number", "run_query", `{"query":"search index=x","wait_seconds":"forever"}`},
 	}
@@ -258,6 +224,20 @@ func TestMalformedArgumentsAreRefused(t *testing.T) {
 				t.Errorf("%s: error is not a decode error: %s", tc.tool, text)
 			}
 		})
+	}
+}
+
+// Arguments that are not an object never reach a handler: the protocol layer
+// refuses them with -32602 (server-migration §3). This was the "array for
+// object" case above while the server decoded the request itself.
+func TestArgumentsThatAreNotAnObjectAreRefusedByTheProtocol(t *testing.T) {
+	cl := openServer(t, newTestServer)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := cl.CallTool(ctx, "get_results", json.RawMessage(`["abc"]`), nil)
+	var e *mcp.Error
+	if !errors.As(err, &e) || e.Code != -32602 {
+		t.Errorf("err = %v, want -32602", err)
 	}
 }
 

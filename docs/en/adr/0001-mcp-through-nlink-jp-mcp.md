@@ -33,10 +33,10 @@ repository:
    instructions, as before.
 2. **Transport (policy §2)**: `transport.NewStdioTransport(in, out)` stays as the holder of the two streams (`In`,
    `Out`); its 1 MiB `bufio.Scanner` and read/write code go. `internal/jsonrpc`, used only by the protocol layer, goes.
-3. **Options (policy §4)**: `Workers` 1 (calls were served one at a time, and the concurrent-search quota is Splunk's
+3. **Options (policy §2)**: `Workers` 1 (calls were served one at a time, and the concurrent-search quota is Splunk's
    to spend), `QueueDepth` 256; the logger is the one `internal/logging` builds (without one, `New` logs Warn and
    above to stderr).
-4. **Behaviour that changes (policy §3)**:
+4. **Behaviour that changes (policy §4)**:
    - An unknown tool is -32602 instead of -32601; `ping` gets `{}` instead of -32601.
    - `tools/*` before initialize is -32602, and so are `arguments` that is not an object (an array reached the
      tool's decoder and was refused there as `invalid_arguments`).
@@ -62,6 +62,9 @@ repository:
 - A call cancelled while `run_query`, `run_saved_search` or `list_sourcetypes` waited for its job ended as
   `job_failed` ("context canceled"), though the job had not failed and was still running. The cancellation now ends
   the call as itself (server-migration §5), with a test that fails without the fix.
+- The other Splunk API calls — starting a search, dispatching a saved search, reading a job's status, fetching
+  results, listing — reported a cancellation as `splunk_api_error` ("…: context canceled"). They now map their
+  error through `apiError`, which keeps a cancellation as itself, with a test that fails without it.
 - `parseArgs` refused an undeclared argument but took a declared one spelt in another case (`MAX_ROWS` for
   `max_rows`), since encoding/json matches names case-insensitively (organization ADR-021 §4). It now refuses that by
   name too; a test walks every registered tool that declares an argument.
@@ -76,7 +79,8 @@ repository:
 - Modern-only clients reach it too; legacy clients are answered as before.
 - Tests run through the module's `client` (`internal/mcpserver`, `internal/tools`, `cmd`). A test against the three
   probe clients was added. The `printf` smoke test in BUILD.md stays a stand-in for a client and writes the
-  handshake itself (ADR-030 §6's exemption is requested in issue nlink-jp/.github#2); the live suites call the tool
+  handshake itself; it is to be named in the ADR-030 §6 exemption request (issue nlink-jp/.github#2), which does not
+  list it yet; the live suites call the tool
   handlers directly and are unchanged.
 
 ## Alternatives considered

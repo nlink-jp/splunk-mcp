@@ -289,7 +289,7 @@ func TestMalformedArgumentsAreRefused(t *testing.T) {
 }
 
 // Arguments that are not an object never reach a handler: the protocol layer
-// refuses them with -32602 (server-migration §3). This was the "array for
+// refuses them with -32602 (server-migration §4). This was the "array for
 // object" case above while the server decoded the request itself.
 func TestArgumentsThatAreNotAnObjectAreRefusedByTheProtocol(t *testing.T) {
 	cl := openServer(t, newTestServer)

@@ -56,6 +56,8 @@ All notable changes to this project will be documented in this file.
 - A call cancelled while `run_query`, `run_saved_search` or `list_sourcetypes`
   waited for its job ended as `job_failed`, though the job had not failed; the
   cancellation now ends the call as itself.
+- A cancelled Splunk API call (a search starting, a status read, a fetch, a
+  listing) was reported as `splunk_api_error`; it is now the cancellation.
 - A declared argument spelt in another case (`MAX_ROWS` for `max_rows`) was
   taken; every tool now refuses it by name (organization ADR-021 §4).
 

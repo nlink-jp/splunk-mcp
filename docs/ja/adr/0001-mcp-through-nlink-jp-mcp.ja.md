@@ -30,10 +30,10 @@
    isError、ほかの error は文の isError）。instructions は、これまでどおり出さない。
 2. **transport（方針 §2）**: `transport.NewStdioTransport(in, out)` は、入出力の入れ物として残す（`In`・`Out`）。
    1 MiB の `bufio.Scanner` と、読み書きの処理は消す。`internal/jsonrpc` は、プロトコル層だけが使っていたので消す。
-3. **選択肢（方針 §4）**: `Workers` は 1（呼び出しは 1 つずつ処理していた。同時サーチの枠は Splunk のものである）、
+3. **選択肢（方針 §2）**: `Workers` は 1（呼び出しは 1 つずつ処理していた。同時サーチの枠は Splunk のものである）、
    `QueueDepth` は 256。ログは、リポの `internal/logging` が作る slog をそのまま渡す。ロガーがなければ、`New` は
    Warn 以上を stderr に出す。
-4. **変わる振る舞い（方針 §3）**:
+4. **変わる振る舞い（方針 §4）**:
    - 未知のツールは -32601 から -32602 になる。`ping` には -32601 ではなく `{}` を返す。
    - initialize の前の `tools/*` は -32602 になる。オブジェクトでない `arguments` も -32602 になる（これまで配列は
      ツールの引数の解釈まで届き、そこで `invalid_arguments` として拒まれていた）。
@@ -59,6 +59,9 @@
 - `run_query`・`run_saved_search`・`list_sourcetypes` がジョブを待っている途中に取り消されると、`job_failed`
   （「context canceled」）で終わっていた。ジョブは失敗しておらず、まだ動いている。取り消しは取り消しとして呼び出しを
   終わらせるようにした（server-migration §5）。直す前に落ちる試験つき。
+- ほかの Splunk の API の呼び出し（サーチの開始、保存したサーチの起動、ジョブの状態の読み取り、結果の取得、一覧）も、
+  取り消しを `splunk_api_error`（「…: context canceled」）と報告していた。誤りを `apiError` に通すようにし、取り消しは
+  取り消しのまま残す。直す前に落ちる試験つき。
 - `parseArgs` は、宣言していない引数を拒んでいたが、大文字小文字の違う宣言済みの名前（`max_rows` に対する
   `MAX_ROWS`）は受け入れていた。encoding/json が名前を大文字小文字を区別せずに突き合わせるためである（組織 ADR-021
   §4）。これも名前を挙げて拒むようにした。引数を宣言している登録済みの全ツールを回る試験つき。
@@ -72,8 +75,9 @@
 
 - 新方式専用のクライアントからもつながる。旧方式のクライアントには、これまでどおり答える。
 - 試験はモジュールの `client` で動かす（`internal/mcpserver`・`internal/tools`・`cmd`）。探りのクライアント 3 種の
-  組み合わせを足した。BUILD.md の `printf` の手早い確かめは相手の代役として残り、握手を自分で書く（ADR-030 §6 の
-  除外は issue nlink-jp/.github#2 で求めている）。live の試験はツールのハンドラを直接呼んでおり、変わらない。
+  組み合わせを足した。BUILD.md の `printf` の手早い確かめは相手の代役として残り、握手を自分で書く。これは ADR-030 §6 の
+  除外の求め（issue nlink-jp/.github#2）に名を挙げるが、いまの一覧にはまだ無い。live の試験はツールのハンドラを直接
+  呼んでおり、変わらない。
 
 ## Alternatives considered
 

@@ -94,3 +94,36 @@ func TestACancelledAPICallIsNotASplunkFailure(t *testing.T) {
 		})
 	}
 }
+
+// A call cancelled at a later stage — its search started and done, its
+// results being fetched — reports the cancellation, not a Splunk failure
+// (server-migration §5: not only the first stage).
+func TestACallCancelledWhileFetchingIsTheCancellation(t *testing.T) {
+	for _, tc := range []struct {
+		tool string
+		call func(*deps, context.Context) error
+	}{
+		{"run_query", func(d *deps, ctx context.Context) error {
+			_, err := d.runQuery(ctx, mustJSON(t, map[string]any{"spl": "index=main"}))
+			return err
+		}},
+		{"get_results", func(d *deps, ctx context.Context) error {
+			_, err := d.getResults(ctx, mustJSON(t, map[string]any{"sid": "sid_test_1"}))
+			return err
+		}},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			f := &fakeSplunk{rows: 3}
+			f.beforeResults = func() {
+				cancel()
+				time.Sleep(50 * time.Millisecond) // the answer comes after the cancellation
+			}
+			d := newTestDeps(t, f, nil)
+			if err := tc.call(d, ctx); !errors.Is(err, context.Canceled) {
+				t.Errorf("err = %v, want the cancellation", err)
+			}
+		})
+	}
+}

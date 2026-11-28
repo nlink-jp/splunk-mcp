@@ -44,6 +44,9 @@ type fakeSplunk struct {
 	lastDispatchName string
 	lastDispatchForm map[string][]string
 	sid              string
+	// beforeResults, when set, runs as a results page is asked for: a test
+	// cancels there, a later stage than the call's start.
+	beforeResults func()
 }
 
 func (f *fakeSplunk) handler() http.Handler {
@@ -87,6 +90,9 @@ func (f *fakeSplunk) handler() http.Handler {
 			w.WriteHeader(http.StatusOK)
 
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/results"):
+			if f.beforeResults != nil {
+				f.beforeResults()
+			}
 			if !strings.Contains(r.URL.Path, f.sid) {
 				w.WriteHeader(http.StatusNotFound)
 				return

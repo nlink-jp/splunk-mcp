@@ -63,8 +63,9 @@ repository:
   `job_failed` ("context canceled"), though the job had not failed and was still running. The cancellation now ends
   the call as itself (server-migration §5), with a test that fails without the fix.
 - The other Splunk API calls — starting a search, dispatching a saved search, reading a job's status, fetching
-  results, listing — reported a cancellation as `splunk_api_error` ("…: context canceled"). They now map their
-  error through `apiError`, which keeps a cancellation as itself, with a test that fails without it.
+  results, cancelling a job, listing — reported a cancellation as `splunk_api_error` ("…: context canceled"). They
+  now map their error through `apiError`, which keeps a cancellation as itself. Tests cancel before the call and
+  part-way through fetching results (`run_query`, `get_results`); both fail without it.
 - `parseArgs` refused an undeclared argument but took a declared one spelt in another case (`MAX_ROWS` for
   `max_rows`), since encoding/json matches names case-insensitively (organization ADR-021 §4). It now refuses that by
   name too; a test walks every registered tool that declares an argument.

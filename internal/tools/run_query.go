@@ -87,8 +87,6 @@ func (d *deps) runQuery(ctx context.Context, args json.RawMessage) (any, error) 
 	return d.shapeResults(sid, rows, total, 0, maxRows), nil
 }
 
-// jobError maps client-layer errors from a wait/status call onto structured
-// tool errors.
 // apiError maps a failed Splunk API call: splunk_api_error, or a
 // cancellation as itself — a cancelled call is not a failed one
 // (server-migration §5).
@@ -99,6 +97,8 @@ func apiError(what string, err error) error {
 	return toolerr.Newf(toolerr.CodeSplunkAPI, "%s: %v", what, err)
 }
 
+// jobError maps client-layer errors from a wait/status call onto structured
+// tool errors.
 func jobError(sid string, err error) error {
 	// A cancelled call is not a failed job: the job is still running in
 	// Splunk, as after a wait timeout (server-migration §5).

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
-	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
 var listIndexesTool = mcpserver.Tool{
@@ -22,7 +21,7 @@ func (d *deps) listIndexes(ctx context.Context, args json.RawMessage) (any, erro
 	}
 	indexes, err := d.client.ListIndexes(ctx)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "list indexes: %v", err)
+		return nil, apiError("list indexes", err)
 	}
 	return map[string]any{
 		"count":   len(indexes),

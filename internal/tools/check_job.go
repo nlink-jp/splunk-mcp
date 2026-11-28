@@ -43,7 +43,7 @@ func (d *deps) checkJob(ctx context.Context, args json.RawMessage) (any, error) 
 			return nil, toolerr.Newf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", a.SID).
 				WithDetails(map[string]any{"sid": a.SID})
 		}
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "job status: %v", err)
+		return nil, apiError("job status", err)
 	}
 
 	out := map[string]any{

@@ -57,7 +57,7 @@ func (d *deps) getResults(ctx context.Context, args json.RawMessage) (any, error
 			return nil, toolerr.Newf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", a.SID).
 				WithDetails(map[string]any{"sid": a.SID})
 		}
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "job status: %v", err)
+		return nil, apiError("job status", err)
 	}
 	if !status.IsDone {
 		return nil, toolerr.Newf(toolerr.CodeJobNotDone,
@@ -78,7 +78,7 @@ func (d *deps) getResults(ctx context.Context, args json.RawMessage) (any, error
 
 	rows, err := d.client.FetchResults(ctx, a.SID, a.Offset, a.Count, total)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "fetch results: %v", err)
+		return nil, apiError("fetch results", err)
 	}
 	return d.shapeResults(a.SID, rows, total, a.Offset, maxRows), nil
 }

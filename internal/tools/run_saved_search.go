@@ -63,7 +63,7 @@ func (d *deps) runSavedSearch(ctx context.Context, args json.RawMessage) (any, e
 				"saved search %q not found in the configured app/owner namespace (see list_saved_searches)", a.Name).
 				WithDetails(map[string]any{"name": a.Name})
 		}
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "dispatch saved search: %v", err)
+		return nil, apiError("dispatch saved search", err)
 	}
 	d.logger.Info("saved search dispatched", "name", a.Name, "sid", sid)
 
@@ -83,7 +83,7 @@ func (d *deps) runSavedSearch(ctx context.Context, args json.RawMessage) (any, e
 	total := status.ResultCount
 	rows, err := d.client.FetchResults(ctx, sid, 0, 0, total)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "fetch results: %v", err)
+		return nil, apiError("fetch results", err)
 	}
 	return d.shapeResults(sid, rows, total, 0, maxRows), nil
 }

@@ -63,3 +63,34 @@ func TestRunQuery_CancelledWhileWaitingIsNotAFailedJob(t *testing.T) {
 		})
 	}
 }
+
+// A call cancelled while it starts its search, reads a job's status or
+// fetches results reports the cancellation, not a Splunk API failure.
+func TestACancelledAPICallIsNotASplunkFailure(t *testing.T) {
+	for _, tc := range []struct {
+		tool string
+		call func(*deps, context.Context) error
+	}{
+		{"run_query", func(d *deps, ctx context.Context) error {
+			_, err := d.runQuery(ctx, mustJSON(t, map[string]any{"spl": "index=main"}))
+			return err
+		}},
+		{"check_job", func(d *deps, ctx context.Context) error {
+			_, err := d.checkJob(ctx, mustJSON(t, map[string]any{"sid": "sid_test_1"}))
+			return err
+		}},
+		{"list_indexes", func(d *deps, ctx context.Context) error {
+			_, err := d.listIndexes(ctx, mustJSON(t, map[string]any{}))
+			return err
+		}},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			d := newTestDeps(t, &fakeSplunk{}, nil)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			if err := tc.call(d, ctx); !errors.Is(err, context.Canceled) {
+				t.Errorf("err = %v, want the cancellation", err)
+			}
+		})
+	}
+}

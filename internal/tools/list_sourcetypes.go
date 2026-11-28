@@ -63,7 +63,7 @@ func (d *deps) listSourcetypes(ctx context.Context, args json.RawMessage) (any, 
 
 	sid, err := d.client.StartSearch(ctx, spl, a.EarliestTime, a.LatestTime)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "start metadata search: %v", err)
+		return nil, apiError("start metadata search", err)
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, time.Duration(DefaultWaitSeconds*float64(time.Second)))
 	defer cancel()
@@ -80,7 +80,7 @@ func (d *deps) listSourcetypes(ctx context.Context, args json.RawMessage) (any, 
 	total := status.ResultCount
 	rows, err := d.client.FetchResults(ctx, sid, 0, 0, total)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "fetch results: %v", err)
+		return nil, apiError("fetch results", err)
 	}
 	return d.shapeResults(sid, rows, total, 0, maxRows), nil
 }

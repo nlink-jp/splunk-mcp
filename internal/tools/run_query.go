@@ -61,7 +61,7 @@ func (d *deps) runQuery(ctx context.Context, args json.RawMessage) (any, error) 
 
 	sid, err := d.client.StartSearch(ctx, a.SPL, a.EarliestTime, a.LatestTime)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "start search: %v", err)
+		return nil, apiError("start search", err)
 	}
 	d.logger.Info("search started", "sid", sid)
 
@@ -82,13 +82,23 @@ func (d *deps) runQuery(ctx context.Context, args json.RawMessage) (any, error) 
 
 	rows, err := d.client.FetchResults(ctx, sid, 0, 0, total)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "fetch results: %v", err)
+		return nil, apiError("fetch results", err)
 	}
 	return d.shapeResults(sid, rows, total, 0, maxRows), nil
 }
 
 // jobError maps client-layer errors from a wait/status call onto structured
 // tool errors.
+// apiError maps a failed Splunk API call: splunk_api_error, or a
+// cancellation as itself — a cancelled call is not a failed one
+// (server-migration §5).
+func apiError(what string, err error) error {
+	if errors.Is(err, context.Canceled) {
+		return err
+	}
+	return toolerr.Newf(toolerr.CodeSplunkAPI, "%s: %v", what, err)
+}
+
 func jobError(sid string, err error) error {
 	// A cancelled call is not a failed job: the job is still running in
 	// Splunk, as after a wait timeout (server-migration §5).

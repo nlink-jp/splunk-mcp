@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 
 	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
-	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
 var listSavedSearchesTool = mcpserver.Tool{
@@ -22,7 +21,7 @@ func (d *deps) listSavedSearches(ctx context.Context, args json.RawMessage) (any
 	}
 	searches, err := d.client.ListSavedSearches(ctx)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "list saved searches: %v", err)
+		return nil, apiError("list saved searches", err)
 	}
 	return map[string]any{
 		"count":          len(searches),

@@ -35,7 +35,7 @@ func (d *deps) cancelJob(ctx context.Context, args json.RawMessage) (any, error)
 			return nil, toolerr.Newf(toolerr.CodeJobNotFound, "job %s not found (already expired or wrong SID)", a.SID).
 				WithDetails(map[string]any{"sid": a.SID})
 		}
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "cancel job: %v", err)
+		return nil, apiError("cancel job", err)
 	}
 	return map[string]any{"sid": a.SID, "cancelled": true}, nil
 }

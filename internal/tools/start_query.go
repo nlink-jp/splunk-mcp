@@ -44,7 +44,7 @@ func (d *deps) startQuery(ctx context.Context, args json.RawMessage) (any, error
 
 	sid, err := d.client.StartSearch(ctx, a.SPL, a.EarliestTime, a.LatestTime)
 	if err != nil {
-		return nil, toolerr.Newf(toolerr.CodeSplunkAPI, "start search: %v", err)
+		return nil, apiError("start search", err)
 	}
 	d.logger.Info("search started", "sid", sid)
 	return map[string]any{

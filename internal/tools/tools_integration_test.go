@@ -59,7 +59,7 @@ func TestLive_RunQuery_ExactCountInline(t *testing.T) {
 }
 
 // TestLive_RunQuery_MaxRowsCap is the replacement for the old file-mediation
-// E2E (ADR-0004 withdrew the spill): a result past the cap comes back capped,
+// E2E (organization ADR-021 withdrew the spill): a result past the cap comes back capped,
 // and the drop is reported instead of being hidden or written to a file.
 func TestLive_RunQuery_MaxRowsCap(t *testing.T) {
 	d := liveDeps(t, func(c *config.Config) { c.MaxRows = 10 })

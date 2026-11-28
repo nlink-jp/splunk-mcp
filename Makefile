@@ -122,7 +122,7 @@ vet:
 ## vet-tags: Type-check the build-tagged test suites.
 ## `go test ./...` never compiles them, so a field deleted from a result type
 ## leaves them broken until someone runs the live suite months later — which is
-## how the integration tests survived the ADR-0004 spill removal uncompilable.
+## how the integration tests survived the spill removal (organization ADR-021) uncompilable.
 vet-tags:
 	go vet -tags integration ./...
 

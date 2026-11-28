@@ -8,7 +8,7 @@ makes row counts unstable. Every search runs as an asynchronous Splunk job
 (create → poll `DONE` → exact `resultCount` → paged retrieval), so counts
 are always exact. Rows come back in the response under an explicit `max_rows`
 cap, and what the cap drops is counted (`truncated`, `omitted_rows`) rather
-than quietly cut — this server writes no result files (ADR-0004).
+than quietly cut — this server writes no result files (organization ADR-021).
 
 One server instance = one Splunk host (config-path switching, no profile
 mechanism). RFP: `docs/ja/splunk-mcp-rfp.ja.md`.

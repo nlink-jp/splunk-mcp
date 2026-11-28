@@ -4,7 +4,7 @@
 // back in the response, capped by max_rows, and what the cap leaves out is
 // counted in omitted_rows while total_rows stays exact. This server writes no
 // result files: it cannot know the caller's context window, so file-ising a
-// large response is the runtime's job (ADR-0004, organization ADR-021). The
+// large response is the runtime's job (organization ADR-021). The
 // exact count is the guarantee that survives — it is why this server exists.
 package tools
 

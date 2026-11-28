@@ -9,7 +9,7 @@ import (
 // A tool description and the usage manual are the only places the model
 // learns what this server does, so a mechanism that was withdrawn has to
 // disappear from them as completely as it disappeared from the code. It did
-// not the first time: v0.2.0 removed the result file (ADR-0004) but shipped a
+// not the first time: v0.2.0 removed the result file (organization ADR-021) but shipped a
 // run_query description telling the model that large results are written as
 // JSONL under workspace_root, and a get_usage error table telling it to retry
 // with workspace_root and raise inline_row_threshold — advice the server now
@@ -59,7 +59,7 @@ func TestModelFacingTextNamesNoRetiredMechanism(t *testing.T) {
 		for _, term := range retiredTerms {
 			if strings.Contains(text, term) {
 				t.Errorf("%s still names %q: this server writes no result files "+
-					"(ADR-0004) — rows come back capped by max_rows and the drop is counted",
+					"(organization ADR-021) — rows come back capped by max_rows and the drop is counted",
 					where, term)
 			}
 		}

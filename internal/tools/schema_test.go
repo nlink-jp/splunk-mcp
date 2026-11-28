@@ -176,6 +176,67 @@ func TestEveryToolRefusesAnUnknownArgument(t *testing.T) {
 	}
 }
 
+// A declared name spelt in another case is not the declared one: the schema
+// is case-sensitive, encoding/json is not (org ADR-021 §4). Every registered
+// tool that declares an argument, with its first property upper-cased.
+func TestEveryToolRefusesADeclaredNameInAnotherCase(t *testing.T) {
+	tools := registeredTools(t)
+	checked := 0
+	for _, tl := range tools {
+		var schema struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(tl.Schema, &schema); err != nil || len(schema.Properties) == 0 {
+			continue
+		}
+		var name string
+		for n := range schema.Properties {
+			if name == "" || n < name {
+				name = n
+			}
+		}
+		variant := strings.ToUpper(name)
+		// null decodes into any type, so only the name can refuse it.
+		text, isErr := callTool(t, tl.Name, `{"`+variant+`":null}`)
+		if !isErr || !strings.Contains(text, `unknown field \"`+variant+`\"`) {
+			t.Errorf("%s accepted %s for %s: %s", tl.Name, variant, name, text)
+		}
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("no tool declares an argument, so this test proves nothing")
+	}
+}
+
+// argNames follows what the decode target declares: an explicit json name
+// exactly; a field with no name (or ",omitempty") in any case, as
+// encoding/json reads it; an embedded struct's fields; a map, anything.
+func TestArgNamesFollowsTheTarget(t *testing.T) {
+	type inner struct {
+		Shared string `json:"shared"`
+	}
+	type target struct {
+		inner
+		Named   string `json:"named"`
+		Untag   string
+		Omit    string `json:",omitempty"`
+		Skipped string `json:"-"`
+	}
+	ok := argNames(&target{})
+	for name, want := range map[string]bool{
+		"named": true, "Named": false, "shared": true,
+		"untag": true, "Untag": true, "omit": true, "OMIT": true,
+		"Skipped": false, "-": false, "other": false,
+	} {
+		if got := ok(name); got != want {
+			t.Errorf("%q: %v, want %v", name, got, want)
+		}
+	}
+	if !argNames(&map[string]any{})("anything") {
+		t.Error("a map target must not refuse names")
+	}
+}
+
 // TestMisspelledMaxRowsIsRefused is the specific case that made this change
 // worth its breakage. max_rows is the caller's cap on a response, and the
 // exact count is what this server exists to give: a dropped `max_rowz` left
@@ -211,7 +272,7 @@ func TestMalformedArgumentsAreRefused(t *testing.T) {
 	}{
 		{"number for string", "get_results", `{"sid":1}`},
 		{"string for integer", "get_results", `{"sid":"abc","max_rows":"all"}`},
-		{"number for string", "run_query", `{"query":1}`},
+		{"number for string", "run_query", `{"spl":1}`},
 		{"string for number", "run_query", `{"query":"search index=x","wait_seconds":"forever"}`},
 	}
 	for _, tc := range cases {

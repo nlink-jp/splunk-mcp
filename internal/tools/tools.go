@@ -143,5 +143,16 @@ func parseArgs(args json.RawMessage, into any) error {
 	if err := dec.Decode(into); err != nil {
 		return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: %v", err)
 	}
+	// encoding/json matches names case-insensitively; the schema does not, so
+	// a declared name spelt in another case (MAX_ROWS) is refused by name too.
+	var names map[string]json.RawMessage
+	if json.Unmarshal(trimmed, &names) == nil {
+		declared := argNames(into)
+		for n := range names {
+			if !declared(n) {
+				return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: json: unknown field %q", n)
+			}
+		}
+	}
 	return nil
 }

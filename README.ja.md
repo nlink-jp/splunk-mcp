@@ -148,6 +148,14 @@ splunk-mcp --version
   `start_query` の逐次バッチを推奨。
 - ツールエラーは構造化 JSON `{code, message, details}`。エラー回復表は
   `get_usage` を参照。
+- クライアントが呼び出しを取り消すと、待つのをやめる。サーチを始める前に
+  取り消した呼び出しは、サーチを始めない。すでに始めたサーチは、
+  `wait_timeout` のときと同じく Splunk で動き続ける（止めるのは `cancel_job`）。
+- MCP の新旧両方の時代: 2026-07-28 版（`server/discover` で探るクライアント）
+  と、それより前の `initialize` の握手（2025-11-25・2025-06-18・2024-11-05）
+  を、組織の共通モジュール [nlink-jp/mcp](https://github.com/nlink-jp/mcp)
+  で話す。パイプで流し込んだ要求には、入力の終わりで終了する前にすべて答える。
+  （[ADR-0001](docs/ja/adr/0001-mcp-through-nlink-jp-mcp.ja.md)）
 
 ## 開発
 

@@ -153,6 +153,15 @@ Typical agent workflows:
   `start_query` batches over mass parallelism.
 - Tool errors are structured JSON `{code, message, details}` — see
   `get_usage` for the full error-recovery table.
+- A client that cancels a call stops it waiting. A call cancelled before its
+  search starts starts none; a search already started keeps running in
+  Splunk, as after `wait_timeout` — `cancel_job` stops it.
+- Both eras of the MCP protocol: the 2026-07-28 revision (clients that probe
+  with `server/discover`) and the earlier `initialize` handshake (2025-11-25,
+  2025-06-18, 2024-11-05), through the organization's module
+  [nlink-jp/mcp](https://github.com/nlink-jp/mcp). Requests piped in are all
+  answered before the server exits at end of input.
+  ([ADR-0001](docs/en/adr/0001-mcp-through-nlink-jp-mcp.md))
 
 ## Development
 

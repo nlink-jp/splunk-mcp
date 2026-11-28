@@ -39,9 +39,9 @@ cmd/
   serve.go                 Config resolution, wiring, stdio serve loop
   version.go               Version subcommand + --version flag
 internal/
-  transport/               Newline-delimited JSON-RPC stdio (1MB lines)   [ported: data-toolbox-mcp]
-  jsonrpc/                 JSON-RPC 2.0 types + codes                     [ported: data-toolbox-mcp]
-  mcpserver/               MCP 2024-11-05 routing, RegisterTool, RawResult [ported: data-toolbox-mcp]
+  transport/               Holds stdin/stdout (framing is nlink-jp/mcp's) [ported: data-toolbox-mcp]
+  mcpserver/               Thin layer over nlink-jp/mcp's server.ToolServer
+                           (both eras): RegisterTool, RawResult (ADR-0001) [ported: data-toolbox-mcp]
   toolerr/                 Structured {code,message,details} tool errors  [ported: data-toolbox-mcp, codes swapped]
   logging/                 slog setup + startup log rotation              [ported: data-toolbox-mcp]
   config/                  TOML [splunk]+[server] config, env overrides   [ported: splunk-cli, extended]
@@ -77,9 +77,22 @@ config.example.toml        Template config (one file per Splunk host)
   `make integration-test` provisions them from the container. Harness ported
   from splunk-cli (`scripts/splunk-up.sh` / `splunk-down.sh`); details in
   BUILD.md.
-- MCP has no protocol-level cancel: request handling is serial, so a long
-  run_query blocks the loop. get_usage steers agents to start_query for
-  anything slow.
+- Calls run one at a time (`Workers: 1`), so a long run_query holds the
+  ones behind it; get_usage steers agents to start_query for anything slow.
+  `notifications/cancelled` cancels the call (it gets no answer): a search
+  not yet started is not started, one already started keeps running in
+  Splunk as after wait_timeout, and the call ends with the cancellation, not
+  `job_failed` (`internal/tools/cancel_test.go`).
+- **The MCP protocol is nlink-jp/mcp's** (ADR-0001, organization ADR-030
+  §6). Nothing outside the module handles `initialize` or
+  `server/discover`; tests open the server with the module's `client`
+  (`openServer` in `internal/tools`) and run its three probe clients. An
+  unknown tool, `tools/*` before initialize and `arguments` that is not an
+  object are -32602 — the module's rules. BUILD.md's printf smoke test is a
+  stand-in for a client and writes the handshake itself.
+- `parseArgs` also refuses a declared name spelt in another case
+  (`argNames`); `TestEveryToolRefusesADeclaredNameInAnotherCase` walks every
+  registered tool.
 - list_sourcetypes interpolates the index arg into SPL — it is validated
   against `^[A-Za-z0-9_*-]+$` so injection is impossible; widen with care.
 - run_saved_search always sends `trigger_actions=0` (an analysis tool must

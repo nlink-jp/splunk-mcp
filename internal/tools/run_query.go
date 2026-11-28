@@ -90,6 +90,11 @@ func (d *deps) runQuery(ctx context.Context, args json.RawMessage) (any, error) 
 // jobError maps client-layer errors from a wait/status call onto structured
 // tool errors.
 func jobError(sid string, err error) error {
+	// A cancelled call is not a failed job: the job is still running in
+	// Splunk, as after a wait timeout (server-migration §5).
+	if errors.Is(err, context.Canceled) {
+		return err
+	}
 	var te *toolerr.Error
 	if errors.As(err, &te) {
 		return err

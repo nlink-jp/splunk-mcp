@@ -32,6 +32,11 @@ All notable changes to this project will be documented in this file.
   `start_query` sent `search` with nothing after it — an unconstrained
   search over the default indexes and time range. `spl`, `sid` and `name`
   made of whitespace are refused as empty (`invalid_arguments`).
+- The manual's recovery table named only `run_query` for `wait_timeout`
+  (`run_saved_search` and `list_sourcetypes` return it too) and described
+  `job_failed` as a FAILED job only, with `error_messages` in its details;
+  a failure while waiting on the job is `job_failed` too, and only
+  `get_results` carries `error_messages`.
 
 ## [0.5.0] - 2026-11-28
 

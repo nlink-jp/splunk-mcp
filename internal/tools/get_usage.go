@@ -101,10 +101,10 @@ authority.
 | invalid_arguments | An argument name no tool declares (usually a typo; names match exactly, case included), one of the wrong JSON type, an empty spl/sid/name, or a value out of range (max_rows, offset, count, index). details.argument names it. Nothing was sent to Splunk. | Fix that argument, e.g. unknown argument "max_rowz". Arguments are decoded strictly, so a misspelt max_rows is refused rather than ignored |
 | internal_error | The server could not encode a result ("the result could not be encoded"), or failed in a way nothing classified — a defect, not the call | Report the message; retrying the same call is unlikely to help |
 | unsafe_spl | Blocked write/delete command | Rework the SPL; allow_commands in config if truly intended |
-| wait_timeout | run_query hit wait_seconds; job still running | Poll check_job with the returned sid; get_results when done; or cancel_job |
+| wait_timeout | run_query or run_saved_search hit wait_seconds (list_sourcetypes its own wait); the job is still running | Poll check_job with the returned sid; get_results when done; or cancel_job |
 | job_not_done | get_results on an unfinished job | Poll check_job until is_done |
 | job_not_found | SID expired (TTL) or wrong | Re-run the search; consider [server] job_ttl in config |
-| job_failed | Splunk reported FAILED | Read error_messages in details; fix the SPL |
+| job_failed | Splunk reported FAILED, or waiting on the job failed (run_query, run_saved_search, list_sourcetypes) | Read the message (get_results also puts error_messages in details); fix the SPL, or check_job the sid |
 | saved_search_not_found | Unknown saved-search name | list_saved_searches for exact names (namespace-sensitive) |
 | splunk_api_error | HTTP/auth/network failure | Check host, token validity, and network; details are in the message |
 

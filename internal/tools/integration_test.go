@@ -40,6 +40,7 @@ type fakeSplunk struct {
 
 	polls            int
 	resultsCalls     int
+	rowsServed       int // rows sent across every results page
 	cancelCalls      int
 	dispatchCalls    int
 	lastSPL          string
@@ -106,6 +107,7 @@ func (f *fakeSplunk) handler() http.Handler {
 			for i := offset; i < offset+count && i < f.rows; i++ {
 				rows = append(rows, map[string]any{"n": i, "host": fmt.Sprintf("host%d", i%3)})
 			}
+			f.rowsServed += len(rows)
 			_ = json.NewEncoder(w).Encode(map[string]any{"results": rows})
 
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/search/jobs/"):
@@ -456,3 +458,47 @@ func TestGetUsage(t *testing.T) {
 	}
 }
 
+// The cap stops the download: 120,000 rows found, max_rows 10, and only the
+// 10 kept are fetched — in one page — while total_rows and omitted_rows stay
+// exact. Before, every row was fetched (three 50,000-row pages) and all but
+// ten thrown away.
+func TestTheCapStopsTheDownload(t *testing.T) {
+	f := &fakeSplunk{rows: 120_000}
+	d := newTestDeps(t, f, nil)
+	out, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{"spl": "index=main", "max_rows": 10}))
+	if err != nil {
+		t.Fatalf("runQuery: %v", err)
+	}
+	res := out.(jobResult)
+	if f.resultsCalls != 1 || f.rowsServed != 10 {
+		t.Errorf("fetched %d rows in %d pages, want 10 in 1", f.rowsServed, f.resultsCalls)
+	}
+	if res.TotalRows != 120_000 || res.ReturnedRows != 10 || !res.Truncated || res.OmittedRows != 119_990 {
+		t.Errorf("total %d returned %d truncated %v omitted %d", res.TotalRows, res.ReturnedRows, res.Truncated, res.OmittedRows)
+	}
+	if res.Note != "119990 of the 120000 rows asked for were left out by max_rows (10) and not fetched. total_rows is exact; page with get_results offset/count, or raise max_rows if your context can hold it." {
+		t.Errorf("note = %q", res.Note)
+	}
+}
+
+// get_results applies the same cap inside the window asked for: offset 100,
+// count 50, max_rows 20 fetches rows 100-119 and counts the other 30.
+func TestGetResultsCapsInsideTheWindow(t *testing.T) {
+	f := &fakeSplunk{rows: 1000}
+	d := newTestDeps(t, f, nil)
+	f.mu.Lock()
+	f.sid = "sid_test_1"
+	f.mu.Unlock()
+	out, err := d.getResults(context.Background(), argsOf[getResultsArgs](t, map[string]any{"sid": "sid_test_1", "offset": 100, "count": 50, "max_rows": 20}))
+	if err != nil {
+		t.Fatalf("getResults: %v", err)
+	}
+	res := out.(jobResult)
+	if f.rowsServed != 20 || res.ReturnedRows != 20 || res.OmittedRows != 30 || res.Offset != 100 || res.TotalRows != 1000 {
+		t.Errorf("served %d, returned %d, omitted %d, offset %d, total %d", f.rowsServed, res.ReturnedRows, res.OmittedRows, res.Offset, res.TotalRows)
+	}
+	var first map[string]any
+	if json.Unmarshal(res.Results[0], &first) != nil || first["n"] != float64(100) {
+		t.Errorf("first row %s, want n=100", res.Results[0])
+	}
+}

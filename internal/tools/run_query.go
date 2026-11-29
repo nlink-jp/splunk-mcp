@@ -78,11 +78,11 @@ func (d *deps) runQuery(ctx context.Context, a runQueryArgs) (any, error) {
 
 	total := status.ResultCount
 
-	rows, err := d.client.FetchResults(ctx, sid, 0, 0, total)
+	res, err := d.fetchCapped(ctx, sid, 0, 0, total, maxRows)
 	if err != nil {
 		return nil, apiError("fetch results", err)
 	}
-	return d.shapeResults(sid, rows, total, 0, maxRows), nil
+	return res, nil
 }
 
 // apiError maps a failed Splunk API call: splunk_api_error, or a

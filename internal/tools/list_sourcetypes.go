@@ -75,9 +75,9 @@ func (d *deps) listSourcetypes(ctx context.Context, a listSourcetypesArgs) (any,
 	}
 
 	total := status.ResultCount
-	rows, err := d.client.FetchResults(ctx, sid, 0, 0, total)
+	res, err := d.fetchCapped(ctx, sid, 0, 0, total, maxRows)
 	if err != nil {
 		return nil, apiError("fetch results", err)
 	}
-	return d.shapeResults(sid, rows, total, 0, maxRows), nil
+	return res, nil
 }

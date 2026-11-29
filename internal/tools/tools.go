@@ -9,6 +9,7 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -99,31 +100,42 @@ type jobResult struct {
 	Note        string `json:"note,omitempty"`
 }
 
-// shapeResults applies the row cap to fetched rows.
+// fetchCapped fetches the rows asked for — from offset, count of them (0 =
+// all that remain) — but no more than maxRows (0 = no cap), and reports the
+// cut.
 //
-// Everything that fits comes back inline; what does not is dropped from the
-// response and counted. This server no longer writes results to a file it
-// chose: it cannot know the caller's context window, and a runtime that needs
-// a large response on disk already puts it there (gem-agent ADR-0058). What is
-// never allowed is a quiet cut — total_rows stays exact, and the drop is
-// reported in the same result.
-func (d *deps) shapeResults(sid string, rows []json.RawMessage, total, offset, maxRows int) jobResult {
-	res := jobResult{
-		SID:          sid,
-		TotalRows:    total,
-		Offset:       offset,
-		ReturnedRows: len(rows),
+// Everything that fits comes back inline; what the cap leaves out is counted
+// and never fetched, so a large result costs the rows returned, not the rows
+// found. This server writes no results to a file it chose: it cannot know the
+// caller's context window, and a runtime that needs a large response on disk
+// already puts it there (gem-agent ADR-0058). What is never allowed is a quiet
+// cut — total_rows stays exact, omitted_rows is reckoned from it, and the cut
+// is reported in the same result. returned_rows below what was kept means
+// Splunk delivered fewer rows than its count promised.
+func (d *deps) fetchCapped(ctx context.Context, sid string, offset, count, total, maxRows int) (jobResult, error) {
+	asked := max(total-offset, 0)
+	if count > 0 && count < asked {
+		asked = count
 	}
-	if maxRows == 0 || len(rows) <= maxRows {
+	keep := asked
+	if maxRows > 0 && maxRows < asked {
+		keep = maxRows
+	}
+	res := jobResult{SID: sid, TotalRows: total, Offset: offset}
+	if keep > 0 {
+		rows, err := d.client.FetchResults(ctx, sid, offset, keep, total)
+		if err != nil {
+			return jobResult{}, err
+		}
 		res.Results = rows
-		return res
 	}
-	res.Results = rows[:maxRows]
-	res.ReturnedRows = maxRows
-	res.Truncated = true
-	res.OmittedRows = len(rows) - maxRows
-	res.Note = fmt.Sprintf(
-		"%d of %d fetched rows were dropped by max_rows (%d). total_rows is exact; page with get_results offset/count, or raise max_rows if your context can hold it.",
-		res.OmittedRows, len(rows), maxRows)
-	return res
+	res.ReturnedRows = len(res.Results)
+	if keep < asked {
+		res.Truncated = true
+		res.OmittedRows = asked - keep
+		res.Note = fmt.Sprintf(
+			"%d of the %d rows asked for were left out by max_rows (%d) and not fetched. total_rows is exact; page with get_results offset/count, or raise max_rows if your context can hold it.",
+			res.OmittedRows, asked, maxRows)
+	}
+	return res, nil
 }

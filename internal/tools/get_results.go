@@ -68,11 +68,9 @@ func (d *deps) getResults(ctx context.Context, a getResultsArgs) (any, error) {
 			WithDetails(map[string]any{"sid": a.SID, "error_messages": msgs})
 	}
 
-	// FetchResults clamps count to what remains past offset (0 = all of it).
-	total := status.ResultCount
-	rows, err := d.client.FetchResults(ctx, a.SID, a.Offset, a.Count, total)
+	res, err := d.fetchCapped(ctx, a.SID, a.Offset, a.Count, status.ResultCount, maxRows)
 	if err != nil {
 		return nil, apiError("fetch results", err)
 	}
-	return d.shapeResults(a.SID, rows, total, a.Offset, maxRows), nil
+	return res, nil
 }

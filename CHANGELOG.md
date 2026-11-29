@@ -29,6 +29,13 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **A capped result no longer downloads the rows the cap leaves out.**
+  `run_query`, `run_saved_search`, `list_sourcetypes` and `get_results`
+  fetched every row Splunk found and then cut to `max_rows` (120,000 rows
+  fetched in three 50,000-row pages to return 10). They fetch only the rows
+  kept; `omitted_rows` is reckoned from `total_rows` and the window asked
+  for, so both stay exact. The note reads "… rows asked for were left out by
+  max_rows (…) and not fetched" (it said "… fetched rows were dropped").
 - A `spl` of only spaces passed the empty check, so `run_query` and
   `start_query` sent `search` with nothing after it — an unconstrained
   search over the default indexes and time range. `spl`, `sid` and `name`

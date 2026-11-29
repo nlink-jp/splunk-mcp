@@ -39,10 +39,7 @@ cmd/
   serve.go                 Config resolution, wiring, stdio serve loop
   version.go               Version subcommand + --version flag
 internal/
-  transport/               Holds stdin/stdout (framing is nlink-jp/mcp's) [ported: data-toolbox-mcp]
-  mcpserver/               Thin layer over nlink-jp/mcp's server.ToolServer
-                           (both eras): RegisterTool, RawResult (ADR-0001) [ported: data-toolbox-mcp]
-  toolerr/                 Structured {code,message,details} tool errors  [ported: data-toolbox-mcp, codes swapped]
+  toolerr/                 The stable codes of the tool errors; the type is mcptool.Error (ADR-0002)
   logging/                 slog setup + startup log rotation              [ported: data-toolbox-mcp]
   config/                  TOML [splunk]+[server] config, env overrides   [ported: splunk-cli, extended]
   spl/                     prepend modes (auto|pipe-only|off) + destructive-command guard
@@ -83,16 +80,22 @@ config.example.toml        Template config (one file per Splunk host)
   not yet started is not started, one already started keeps running in
   Splunk as after wait_timeout, and the call ends with the cancellation, not
   `job_failed` (`internal/tools/cancel_test.go`).
-- **The MCP protocol is nlink-jp/mcp's** (ADR-0001, organization ADR-030
-  §6). Nothing outside the module handles `initialize` or
-  `server/discover`; tests open the server with the module's `client`
-  (`openServer` in `internal/tools`) and run its three probe clients. An
-  unknown tool, `tools/*` before initialize and `arguments` that is not an
-  object are -32602 — the module's rules. BUILD.md's printf smoke test is a
+- **The MCP protocol is nlink-jp/mcp's and the tool conventions are
+  nlink-jp/mcptool's** (ADR-0001, ADR-0002; organization ADR-030, ADR-031).
+  Nothing here handles `initialize` or `server/discover`, or decodes
+  arguments: `tools.Register` adds each `mcptool.Tool` with `mcptool.Add`
+  (over its argument struct) or `AddNoArgs`, and `serve` runs the server with
+  `serve.Run`. Tests open it through `tooltest` (`openServer` in
+  `internal/tools`), with `ProbeMatrix` and `SchemaContract`. An unknown
+  tool, `tools/*` before initialize and `arguments` that is not an object
+  are -32602 — the module's rules. BUILD.md's printf smoke test is a
   stand-in for a client and writes the handshake itself.
-- `parseArgs` also refuses a declared name spelt in another case
-  (`argNames`); `TestEveryToolRefusesADeclaredNameInAnotherCase` walks every
-  registered tool.
+- mcptool refuses a declared name spelt in another case, an unknown name, a
+  wrong type and a missing required argument by itself, naming it in
+  `details.argument`; `TestEveryToolRefusesADeclaredNameInAnotherCase` walks
+  every registered tool. A check inside a handler names its argument with
+  `.With("argument", …)` — an empty `spl`/`sid`/`name` is `invalid_arguments`,
+  not `missing_argument` (that is for an argument left out).
 - list_sourcetypes interpolates the index arg into SPL — it is validated
   against `^[A-Za-z0-9_*-]+$` so injection is impossible; widen with care.
 - run_saved_search always sends `trigger_actions=0` (an analysis tool must
@@ -104,26 +107,22 @@ config.example.toml        Template config (one file per Splunk host)
   `TestEveryToolSchemaIsClosed` (`internal/tools/schema_test.go`) is what
   catches the omission, and it reads the schemas off a real `tools/list`
   driven through `Register`, not from the literals.
-- **The server side enforces it too.** `parseArgs` decodes with
-  `json.Decoder.DisallowUnknownFields`, and every handler goes through it —
-  including `list_indexes`, `list_saved_searches` and `get_usage`, which take
-  no arguments, because "none" means none rather than any. **A call carrying
-  an argument a tool does not declare now fails, naming the field, instead of
-  being silently ignored** — the deliberate behaviour change ADR-021 §4
-  requires, made because the closed schemas bind validating clients only and a
-  caller speaking JSON-RPC directly validates nothing. A misspelled `max_rows`
-  used to fall back to the config default while looking like it took effect,
-  which undercut the exact-count guarantee this server exists for.
-  `TestEveryToolRefusesAnUnknownArgument` replaced
-  `TestParseArgsAcceptsUnknownFields`, which had pinned the opposite. Do not
-  add a compatibility shim: an argument name no tool declares has never meant
-  anything.
+- **The server side enforces it too.** mcptool decodes every tool's
+  arguments before the handler runs — including `list_indexes`,
+  `list_saved_searches` and `get_usage`, which take none (`AddNoArgs`),
+  because "none" means none rather than any. **A call carrying an argument a
+  tool does not declare fails, naming it, instead of being silently ignored**
+  (ADR-021 §4): a misspelled `max_rows` used to fall back to the config
+  default while looking like it took effect, which undercut the exact-count
+  guarantee this server exists for. Do not add a compatibility shim: an
+  argument name no tool declares has never meant anything.
 - **Every handler decodes before it touches Splunk, and a test depends on it.**
   `callTool` in `schema_test.go` drives real `tools/call` requests through a
   server registered with a **nil** client, so a call that must be refused has
   to come back as an error without reaching Splunk. If that ordering is ever
-  broken the nil dereference panics, which is the intent — put the
-  `parseArgs` call first in a new handler.
+  broken the nil dereference panics, which is the intent — put a new
+  handler's own checks before its first client call. `refusals_test.go`
+  answers every such refusal whole.
 - **`contract_test.go`'s `allTools()` is a hand-written copy of the registry.**
   A tool registered in `tools.go` but missing from that list is exempt from
   every assertion in `contract_test.go` with nothing failing.

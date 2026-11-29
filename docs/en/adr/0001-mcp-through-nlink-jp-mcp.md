@@ -22,6 +22,8 @@ are all dual-era.
 
 ## Decision
 
+> Decisions 1 (`mcpserver` keeps its shape), 2 (the transport), 3 (`Workers`, `QueueDepth`, the logger) and decision 4's item on signals (`signal.NotifyContext`) are superseded by ADR-0002: the server runs through `mcptool.New` and mcptool's `serve.Run` (which takes the signals too), and `internal/mcpserver` and `internal/transport` are gone. mcptool decodes the arguments; an argument error names the argument in `details.argument`, and an empty value is `invalid_arguments` (Splunk's failure codes stay). The options are mcptool's defaults with the repository's logger, the same values.
+
 Follow the common policy (nlink-jp/mcp's `docs/en/server-migration.md`, v0.3.0), with these items for this
 repository:
 

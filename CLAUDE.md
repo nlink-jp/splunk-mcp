@@ -20,11 +20,13 @@ Project summary, structure, and gotchas: see `AGENTS.md`.
 - **The exact-count guarantee is the product.** Any change that could
   truncate results, return preview counts, or silently cap a fetch is a
   design regression — file-mediate instead.
-- **Error responses are structured** (`internal/toolerr`): every new failure
+- **Error responses are structured** (`mcptool.Error` with a code from
+  `internal/toolerr`): every new failure
   path returns a stable code and, where an agent must act on it (SID to
   poll, path to fix), machine-readable details.
-- New tools follow the existing shape: `var xxxTool = mcpserver.Tool{...}`
-  descriptor + `(d *deps) xxx(ctx, args)` handler + registration in
-  `tools.go` + coverage in `integration_test.go` + get_usage table row.
+- New tools follow the existing shape: `var xxxTool = mcptool.Tool{...}`
+  descriptor + `(d *deps) xxx(ctx, a xxxArgs)` handler (mcptool decodes the
+  arguments; ADR-0002) + registration in `tools.go` (`mcptool.Add`) +
+  coverage in `integration_test.go` + get_usage table row.
 - The RFP (`docs/ja/splunk-mcp-rfp.ja.md`) records scope decisions —
   update it when a decision changes (as done for v1-vs-v2 endpoints).

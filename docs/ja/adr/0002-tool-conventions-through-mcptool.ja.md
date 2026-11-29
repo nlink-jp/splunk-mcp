@@ -48,15 +48,16 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 6. **試験（方針 §5）**:
    - ツールの試験は `tooltest` の上に置く（`openServer` は `tooltest.Open`）。直にハンドラを呼ぶ試験は、引数の構造体を渡す（`argsOf[T]`）。
    - `tooltest.ProbeMatrix` を 1 本と `tooltest.SchemaContract` を 1 本置く（パスを返すツールは無い）。
-   - Splunk に届く前の断り 14 通り（必須の欠け・空の値・範囲・`index`・`unsafe_spl`）は、MCP の上で答えを全体（コード・文・details）で比べる。引数の名前を書き換えた変異は全て落ちる（10 か所）。未知の名前・大文字小文字の違う名前は、全ツールで答えを全体で比べる。
-   - 説明書の回復の表に、返しうる全てのコードの行があることを試験で押さえる。
+   - Splunk に届く前の断り 18 通り（必須の欠け・空や空白だけの値・範囲・`index`・`unsafe_spl`）は、MCP の上で答えを全体（コード・文・details）で比べる。引数の名前を書き換えた変異は全て落ちる（10 か所）。未知の名前・大文字小文字の違う名前は、全ツールで答えを全体で比べる。
+   - 説明書の回復の表に、返しうる全てのコード（`internal/toolerr` のソースから読む）の行があることを試験で押さえる。
+   - `get_usage` が平文で届くこと、`tools/list` が登録の順であること、`serve` が `Workers`・`QueueDepth` を設定しないこと（mcptool の既定のまま）、リポのロガーに mcptool の警告が届くことも押さえる。
    - 移行の前後は `mcpsnap` v0.1.6 で突き合わせる（前の記録は v0.5.0 をタグから組んだもの。設定は閉じた手元のポートを指し、トークンは無い。送る呼び出しは、どれも引数の読み取りで断られ、Splunk への要求は起きない）。
 7. **依存**: `github.com/nlink-jp/mcptool` v0.1.5 以上を足す（下限は v0.1.1。ADR-031 §3）。`github.com/nlink-jp/mcp` は v0.4.0 になる（mcptool が求める）。
 8. **版**: minor を上げる（v0.6.0）。
 
 ## 外から見える変化（mcptool の詳細設計 §5.1 から）
 
-- `<`・`>`・`&` が逃がされずに届く。`\u003c`・`\u003e`・`\u0026` ではなく、そのまま届く。値は同じ。具体的には、結果の行（Splunk の `_raw` などのログの本文。`json.RawMessage` もいままでは逃がされていた）・保存したサーチの SPL（`list_saved_searches` の `search`）・`check_job` の `error_messages`、誤りの文（Splunk の誤りの本文、呼び出し側の SPL や名前を引用する文、mcptool の `unknown argument "…"`）である。値の JSON は、いままでも 1 行だった。
+- `<`・`>`・`&` が逃がされずに届く。`\u003c`・`\u003e`・`\u0026` ではなく、そのまま届く。値は同じ。具体的には、結果の行（Splunk の `_raw` などのログの本文。`json.RawMessage` もいままでは逃がされていた）・保存したサーチの SPL（`list_saved_searches` の `search`）・`check_job` の `error_messages`・説明書（`get_usage`。`->` の `>` などがいままでは逃がされていた）、誤りの文（Splunk の誤りの本文、呼び出し側の SPL や名前を引用する文、mcptool の `unknown argument "…"`）である。値の JSON は、いままでも 1 行だった。
 - 引数の誤りに `details.argument` が入る。空の値は `invalid_arguments` になる。未知の名前・型の誤り・必須の欠けの文言は上の 3 のとおりになる。
 - 結果を書き出せないときは、JSON-RPC の誤りではなく `internal_error` の結果になる。コードの無い誤りは、平文ではなく `internal_error` の JSON になる。
 - 誤りが重なった呼び出しで、最初に返す誤りが変わりうる（未知 → 必須 → 型の順）。
@@ -68,7 +69,8 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 
 - コードを持たない誤りが、構造化されない平文で返っていた（エラーは構造化するというリポの決まりに反する）。`internal_error` の JSON にした。
 - 結果を書き出せないとき、ツールの結果ではなく JSON-RPC の誤りで答えていた。`internal_error` の結果にした（ツールの型が書き出しに失敗しえないので、試験では届かない）。
-- 説明書の回復の表を、返しうるコードと突き合わせる試験が無かった。足した。
+- 説明書の回復の表を、返しうるコードと突き合わせる試験が無かった。足した。表の `wait_timeout`・`job_failed` の行も、返すツールと運ぶものに合わせて直した。
+- 空白だけの `spl` が空の検査を通り、`search` だけのサーチ（既定の索引と期間の全体）を始めていた。空白だけの `spl`・`sid`・`name` を空として断るようにした（`fix(tools)` のコミット）。
 
 ## Consequences
 

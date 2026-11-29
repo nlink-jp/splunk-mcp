@@ -57,9 +57,10 @@ config.example.toml        Template config (one file per Splunk host)
 - **Never write to stdout** except JSON-RPC responses — logs go to stderr /
   log file via slog. Ported client code was changed from fmt.Fprintf(stderr)
   to slog for this reason.
-- **workspace_required is checked before fetching** so a huge result is
-  never downloaded just to be thrown away; the error carries `sid` +
-  `total_rows` and the job stays alive for a retry.
+- **Rows are fetched in full, then cut to `max_rows`** (`shapeResults`):
+  `total_rows` and `omitted_rows` stay exact, but the rows a cap drops are
+  downloaded first. (The file-writing `workspace_required` path that once
+  stopped before the fetch was withdrawn with the spill.)
 - **run_query wait_timeout does NOT cancel the job** — the SID in the error
   details lets the agent continue with check_job / get_results.
 - The guard splits on `|` without quote-parsing — quoted text containing

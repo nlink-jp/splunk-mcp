@@ -18,7 +18,8 @@ All notable changes to this project will be documented in this file.
     unknown name or a wrong type is worded `unknown argument "…"` /
     `argument "…" must be …` (in place of `invalid arguments: json: …`).
   - `<`, `>` and `&` arrive unescaped in results (log rows, saved-search SPL,
-    `error_messages`) and in error texts. The values are the same.
+    `error_messages`), in the manual (`get_usage`'s `->`) and in error
+    texts. The values are the same.
   - A result that cannot be encoded is an `internal_error` result (it was a
     JSON-RPC error), and an error with no code is `internal_error` JSON (it
     was plain text). The manual's recovery table gains the `internal_error`

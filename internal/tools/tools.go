@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/nlink-jp/mcptool"
 
@@ -95,8 +96,12 @@ type jobResult struct {
 	// Truncated and OmittedRows appear only when the cap dropped something.
 	// Their presence is the signal; TotalRows stays exact either way, so a
 	// capped answer is still an answer about the whole result set.
-	Truncated   bool   `json:"truncated,omitempty"`
-	OmittedRows int    `json:"omitted_rows,omitempty"`
+	Truncated   bool `json:"truncated,omitempty"`
+	OmittedRows int  `json:"omitted_rows,omitempty"`
+	// MissingRows appears only when Splunk delivered fewer rows than its
+	// count promised for the window kept: those rows were neither returned
+	// nor left out by the cap, and the note says so.
+	MissingRows int    `json:"missing_rows,omitempty"`
 	Note        string `json:"note,omitempty"`
 }
 
@@ -110,8 +115,9 @@ type jobResult struct {
 // caller's context window, and a runtime that needs a large response on disk
 // already puts it there (gem-agent ADR-0058). What is never allowed is a quiet
 // cut — total_rows stays exact, omitted_rows is reckoned from it, and the cut
-// is reported in the same result. returned_rows below what was kept means
-// Splunk delivered fewer rows than its count promised.
+// is reported in the same result. A short delivery (fewer rows than Splunk
+// counted) is reported as missing_rows, never as part of the cap; a long one
+// is cut to what was kept.
 func (d *deps) fetchCapped(ctx context.Context, sid string, offset, count, total, maxRows int) (jobResult, error) {
 	asked := max(total-offset, 0)
 	if count > 0 && count < asked {
@@ -127,15 +133,26 @@ func (d *deps) fetchCapped(ctx context.Context, sid string, offset, count, total
 		if err != nil {
 			return jobResult{}, err
 		}
+		if len(rows) > keep {
+			rows = rows[:keep] // the cap holds whatever the page carried
+		}
 		res.Results = rows
 	}
 	res.ReturnedRows = len(res.Results)
+	var notes []string
 	if keep < asked {
 		res.Truncated = true
 		res.OmittedRows = asked - keep
-		res.Note = fmt.Sprintf(
+		notes = append(notes, fmt.Sprintf(
 			"%d of the %d rows asked for were left out by max_rows (%d) and not fetched. total_rows is exact; page with get_results offset/count, or raise max_rows if your context can hold it.",
-			res.OmittedRows, asked, maxRows)
+			res.OmittedRows, asked, maxRows))
 	}
+	if res.ReturnedRows < keep {
+		res.MissingRows = keep - res.ReturnedRows
+		notes = append(notes, fmt.Sprintf(
+			"Splunk delivered %d of the %d rows it counted for this window; %d are missing (the job may have expired or been finalized early). check_job the sid, or run the search again.",
+			res.ReturnedRows, keep, res.MissingRows))
+	}
+	res.Note = strings.Join(notes, " ")
 	return res, nil
 }

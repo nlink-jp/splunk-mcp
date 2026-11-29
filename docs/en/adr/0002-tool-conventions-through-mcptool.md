@@ -73,8 +73,7 @@ These changes are one commit: all of them follow from replacing the shell with m
 - A result that could not be encoded was answered with a JSON-RPC error rather than a tool result. It is an `internal_error` result (unreachable in tests: the tools' types cannot fail to encode).
 - Nothing held the manual's recovery table to the codes a tool can return. A test does; the table's `wait_timeout` and `job_failed` rows were corrected to the tools that return them and what they carry.
 - A `spl` of only whitespace passed the empty check and started a bare `search` (the default indexes and time range in full). `spl`, `sid` and `name` made of whitespace are refused as empty (the `fix(tools)` commit "a spl, sid or name of only whitespace is refused").
-
-- A result cut by `max_rows` fetched every row before the cut (120,000 rows in three 50,000-row pages to return 10; measured by the independent review). It fetches only the rows kept, and `omitted_rows` is reckoned from `total_rows` and the window asked for (the owner's decision to fix it in this version; the `fix(tools)` commit "a capped result fetches only the rows it keeps").
+- A result cut by `max_rows` fetched every row before the cut (120,000 rows in three 50,000-row pages to return 10; measured by the independent review). It fetches only the rows kept, and `omitted_rows` is reckoned from `total_rows` and the window asked for (the owner's decision to fix it in this version; the `fix(tools)` commit "a capped result fetches only the rows it keeps"). A delivery short of Splunk's count is reported as `missing_rows` and in the note, never counted as rows the cap left out (nor passed over in silence when there is no cap); a long one is cut to the cap.
 
 ## Consequences
 

@@ -41,6 +41,8 @@ type fakeSplunk struct {
 	polls            int
 	resultsCalls     int
 	rowsServed       int // rows sent across every results page
+	deliverOnly      int // > 0: results stop at this many rows though the status counts f.rows
+	overServe        int // rows a results page carries beyond the count asked for
 	cancelCalls      int
 	dispatchCalls    int
 	lastSPL          string
@@ -104,7 +106,11 @@ func (f *fakeSplunk) handler() http.Handler {
 			offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 			count, _ := strconv.Atoi(r.URL.Query().Get("count"))
 			var rows []map[string]any
-			for i := offset; i < offset+count && i < f.rows; i++ {
+			limit := f.rows
+			if f.deliverOnly > 0 {
+				limit = f.deliverOnly
+			}
+			for i := offset; i < offset+count+f.overServe && i < limit; i++ {
 				rows = append(rows, map[string]any{"n": i, "host": fmt.Sprintf("host%d", i%3)})
 			}
 			f.rowsServed += len(rows)
@@ -500,5 +506,46 @@ func TestGetResultsCapsInsideTheWindow(t *testing.T) {
 	var first map[string]any
 	if json.Unmarshal(res.Results[0], &first) != nil || first["n"] != float64(100) {
 		t.Errorf("first row %s, want n=100", res.Results[0])
+	}
+}
+
+// A short delivery — Splunk counts 100 rows but sends 60 — is reported as
+// missing_rows with its own note, never as rows the cap left out; with a cap
+// too, each is counted for what it is.
+func TestAShortDeliveryIsNamedNotHidden(t *testing.T) {
+	f := &fakeSplunk{rows: 100, deliverOnly: 60}
+	d := newTestDeps(t, f, func(c *config.Config) { c.MaxRows = 0 })
+	out, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{"spl": "index=main"}))
+	if err != nil {
+		t.Fatalf("runQuery: %v", err)
+	}
+	res := out.(jobResult)
+	if res.TotalRows != 100 || res.ReturnedRows != 60 || res.Truncated || res.OmittedRows != 0 || res.MissingRows != 40 ||
+		res.Note != "Splunk delivered 60 of the 100 rows it counted for this window; 40 are missing (the job may have expired or been finalized early). check_job the sid, or run the search again." {
+		t.Errorf("%+v", res)
+	}
+	f2 := &fakeSplunk{rows: 100, deliverOnly: 60}
+	d2 := newTestDeps(t, f2, nil)
+	out, err = d2.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{"spl": "index=main", "max_rows": 80}))
+	if err != nil {
+		t.Fatalf("runQuery: %v", err)
+	}
+	res = out.(jobResult)
+	if res.ReturnedRows != 60 || !res.Truncated || res.OmittedRows != 20 || res.MissingRows != 20 {
+		t.Errorf("capped and short: %+v", res)
+	}
+}
+
+// A page that carries more rows than asked for is cut to what the cap keeps.
+func TestALongPageIsCutToTheCap(t *testing.T) {
+	f := &fakeSplunk{rows: 100, overServe: 10}
+	d := newTestDeps(t, f, nil)
+	out, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{"spl": "index=main", "max_rows": 10}))
+	if err != nil {
+		t.Fatalf("runQuery: %v", err)
+	}
+	res := out.(jobResult)
+	if res.ReturnedRows != 10 || len(res.Results) != 10 || res.OmittedRows != 90 || res.MissingRows != 0 {
+		t.Errorf("%+v", res)
 	}
 }

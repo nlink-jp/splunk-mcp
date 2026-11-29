@@ -82,6 +82,8 @@ Large result sets:
   there for you.
 - Nothing is ever cut silently. When the cap drops rows the response carries
   truncated, omitted_rows, and an exact total_rows — the count is the product.
+  The rows the cap leaves out are not fetched. If Splunk delivers fewer rows
+  than it counted, the response says so in missing_rows and the note.
 - To work through a set larger than you want in one answer, page with
   get_results offset/count, or narrow the search.
 

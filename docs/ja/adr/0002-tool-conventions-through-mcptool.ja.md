@@ -71,8 +71,7 @@ mcptool の移行の方針（`docs/ja/migration.ja.md`、v0.1.6 まで）に従�
 - 結果を書き出せないとき、ツールの結果ではなく JSON-RPC の誤りで答えていた。`internal_error` の結果にした（ツールの型が書き出しに失敗しえないので、試験では届かない）。
 - 説明書の回復の表を、返しうるコードと突き合わせる試験が無かった。足した。表の `wait_timeout`・`job_failed` の行も、返すツールと運ぶものに合わせて直した。
 - 空白だけの `spl` が空の検査を通り、`search` だけのサーチ（既定の索引と期間の全体）を始めていた。空白だけの `spl`・`sid`・`name` を空として断るようにした（「a spl, sid or name of only whitespace is refused」の `fix(tools)` のコミット）。
-
-- `max_rows` で切る結果が、切る前に全ての行を取り寄せていた（12 万行を 5 万行ずつ 3 回取り寄せて 10 行を返した。独立検証が実測）。残す行だけを取り寄せ、`omitted_rows` は `total_rows` と求めた範囲から数えるようにした（利用者の判断で、この版で直す。「a capped result fetches only the rows it keeps」の `fix(tools)` のコミット）。
+- `max_rows` で切る結果が、切る前に全ての行を取り寄せていた（12 万行を 5 万行ずつ 3 回取り寄せて 10 行を返した。独立検証が実測）。残す行だけを取り寄せ、`omitted_rows` は `total_rows` と求めた範囲から数えるようにした（利用者の判断で、この版で直す。「a capped result fetches only the rows it keeps」の `fix(tools)` のコミット）。Splunk が数えた行より少なく届けたときは `missing_rows` と note で言い、上限が外した行とは数えない（上限の無いときも黙らない）。多く届いたときは上限で切る。
 
 ## Consequences
 

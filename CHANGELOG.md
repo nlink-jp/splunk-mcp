@@ -36,6 +36,10 @@ All notable changes to this project will be documented in this file.
   kept; `omitted_rows` is reckoned from `total_rows` and the window asked
   for, so both stay exact. The note reads "… rows asked for were left out by
   max_rows (…) and not fetched" (it said "… fetched rows were dropped").
+  If Splunk delivers fewer rows than it counted, the result says so in a
+  new `missing_rows` and the note, instead of passing the shortfall off as
+  rows the cap left out (or, with no cap, saying nothing); a page carrying
+  more rows than asked for is cut to the cap.
 - A `spl` of only spaces passed the empty check, so `run_query` and
   `start_query` sent `search` with nothing after it — an unconstrained
   search over the default indexes and time range. `spl`, `sid` and `name`

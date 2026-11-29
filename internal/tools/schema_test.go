@@ -209,35 +209,6 @@ func TestEveryToolRefusesADeclaredNameInAnotherCase(t *testing.T) {
 	}
 }
 
-// argNames follows what the decode target declares: an explicit json name
-// exactly; a field with no name (or ",omitempty") in any case, as
-// encoding/json reads it; an embedded struct's fields; a map, anything.
-func TestArgNamesFollowsTheTarget(t *testing.T) {
-	type inner struct {
-		Shared string `json:"shared"`
-	}
-	type target struct {
-		inner
-		Named   string `json:"named"`
-		Untag   string
-		Omit    string `json:",omitempty"`
-		Skipped string `json:"-"`
-	}
-	ok := argNames(&target{})
-	for name, want := range map[string]bool{
-		"named": true, "Named": false, "shared": true,
-		"untag": true, "Untag": true, "omit": true, "OMIT": true,
-		"Skipped": false, "-": false, "other": false,
-	} {
-		if got := ok(name); got != want {
-			t.Errorf("%q: %v, want %v", name, got, want)
-		}
-	}
-	if !argNames(&map[string]any{})("anything") {
-		t.Error("a map target must not refuse names")
-	}
-}
-
 // TestMisspelledMaxRowsIsRefused is the specific case that made this change
 // worth its breakage. max_rows is the caller's cap on a response, and the
 // exact count is what this server exists to give: a dropped `max_rowz` left

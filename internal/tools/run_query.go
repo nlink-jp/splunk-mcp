@@ -103,10 +103,6 @@ func jobError(sid string, err error) error {
 	if errors.Is(err, context.Canceled) {
 		return err
 	}
-	var te *mcptool.Error
-	if errors.As(err, &te) {
-		return err
-	}
 	if isNotFound(err) {
 		return mcptool.Errorf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", sid).
 			WithDetails(map[string]any{"sid": sid})

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -171,11 +172,14 @@ func newTestDeps(t *testing.T, f *fakeSplunk, mod func(*config.Config)) *deps {
 }
 
 // argsOf is a tool's arguments, given as a JSON object, decoded into its
-// argument struct the way mcptool decodes them before the handler runs.
+// argument struct; a name the struct does not declare fails the test, as
+// mcptool refuses it before the handler runs.
 func argsOf[A any](t *testing.T, v map[string]any) A {
 	t.Helper()
 	var a A
-	if err := json.Unmarshal(mustJSON(t, v), &a); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(mustJSON(t, v)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
 		t.Fatal(err)
 	}
 	return a
@@ -433,7 +437,7 @@ func TestCancelJob(t *testing.T) {
 func TestGetUsage(t *testing.T) {
 	// The manual comes back as one plain-text block, not JSON.
 	text, isErr := callText(t, openServer(t, newTestServer), "get_usage", `{}`)
-	if isErr || strings.HasPrefix(text, "{") {
+	if isErr || !strings.HasPrefix(text, "# splunk-mcp usage\n") {
 		t.Fatalf("get_usage: %.200s (isError=%v)", text, isErr)
 	}
 	for _, want := range []string{"run_query", "start_query", "check_job", "get_results", "cancel_job", "max_rows"} {

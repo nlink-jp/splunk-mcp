@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/nlink-jp/mcptool"
@@ -41,7 +42,7 @@ type runQueryArgs struct {
 }
 
 func (d *deps) runQuery(ctx context.Context, a runQueryArgs) (any, error) {
-	if a.SPL == "" {
+	if strings.TrimSpace(a.SPL) == "" {
 		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "spl is required").With("argument", "spl")
 	}
 	maxRows, err := d.maxRows(a.MaxRows)

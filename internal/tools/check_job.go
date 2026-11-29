@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/nlink-jp/mcptool"
 
@@ -30,7 +31,7 @@ type sidArgs struct {
 }
 
 func (d *deps) checkJob(ctx context.Context, a sidArgs) (any, error) {
-	if a.SID == "" {
+	if strings.TrimSpace(a.SID) == "" {
 		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "sid is required").With("argument", "sid")
 	}
 

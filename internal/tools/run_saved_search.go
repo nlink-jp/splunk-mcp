@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/nlink-jp/mcptool"
@@ -41,7 +42,7 @@ type runSavedSearchArgs struct {
 }
 
 func (d *deps) runSavedSearch(ctx context.Context, a runSavedSearchArgs) (any, error) {
-	if a.Name == "" {
+	if strings.TrimSpace(a.Name) == "" {
 		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "name is required").With("argument", "name")
 	}
 	maxRows, err := d.maxRows(a.MaxRows)

@@ -14,6 +14,10 @@ func TestRefusalsAreAnsweredWhole(t *testing.T) {
 	for _, tc := range []struct{ tool, args, want string }{
 		{"run_query", `{}`, `{"code":"missing_argument","message":"missing required argument \"spl\"","details":{"argument":"spl"}}`},
 		{"run_query", `{"spl":""}`, `{"code":"invalid_arguments","message":"spl is required","details":{"argument":"spl"}}`},
+		{"run_query", `{"spl":"   "}`, `{"code":"invalid_arguments","message":"spl is required","details":{"argument":"spl"}}`},
+		{"start_query", `{"spl":"\t\n"}`, `{"code":"invalid_arguments","message":"spl is required","details":{"argument":"spl"}}`},
+		{"check_job", `{"sid":" "}`, `{"code":"invalid_arguments","message":"sid is required","details":{"argument":"sid"}}`},
+		{"run_saved_search", `{"name":" "}`, `{"code":"invalid_arguments","message":"name is required","details":{"argument":"name"}}`},
 		{"run_query", `{"spl":"index=x","max_rows":-1}`, `{"code":"invalid_arguments","message":"max_rows must be >= 0 (0 means no cap)","details":{"argument":"max_rows"}}`},
 		{"start_query", `{"spl":""}`, `{"code":"invalid_arguments","message":"spl is required","details":{"argument":"spl"}}`},
 		{"check_job", `{}`, `{"code":"missing_argument","message":"missing required argument \"sid\"","details":{"argument":"sid"}}`},

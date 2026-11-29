@@ -26,6 +26,13 @@ All notable changes to this project will be documented in this file.
   - With several problems in one call, the first one reported may change
     (unknown → missing → type).
 
+### Fixed
+
+- A `spl` of only spaces passed the empty check, so `run_query` and
+  `start_query` sent `search` with nothing after it — an unconstrained
+  search over the default indexes and time range. `spl`, `sid` and `name`
+  made of whitespace are refused as empty (`invalid_arguments`).
+
 ## [0.5.0] - 2026-11-28
 
 ### Added

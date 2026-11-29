@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/nlink-jp/mcptool"
 
@@ -23,7 +24,7 @@ var cancelJobTool = mcptool.Tool{
 }
 
 func (d *deps) cancelJob(ctx context.Context, a sidArgs) (any, error) {
-	if a.SID == "" {
+	if strings.TrimSpace(a.SID) == "" {
 		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "sid is required").With("argument", "sid")
 	}
 

@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/nlink-jp/mcptool"
 
@@ -32,7 +33,7 @@ type startQueryArgs struct {
 }
 
 func (d *deps) startQuery(ctx context.Context, a startQueryArgs) (any, error) {
-	if a.SPL == "" {
+	if strings.TrimSpace(a.SPL) == "" {
 		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "spl is required").With("argument", "spl")
 	}
 	if err := d.checkGuard(a.SPL); err != nil {

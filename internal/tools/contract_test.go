@@ -2,12 +2,15 @@ package tools
 
 import (
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/nlink-jp/mcptool"
-
-	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
 // A tool description and the usage manual are the only places the model
@@ -135,13 +138,70 @@ func TestEveryRequiredNameIsDeclared(t *testing.T) {
 }
 
 // Every code a tool can answer with has a row in the manual's recovery table:
-// the codes of internal/toolerr and mcptool's internal_error.
+// every constant internal/toolerr declares (read from its source, so a code
+// added later cannot be forgotten here) and mcptool's internal_error.
 func TestTheManualHasARowForEveryCode(t *testing.T) {
-	for _, c := range []string{toolerr.CodeInvalidArguments, toolerr.CodeMissingArgument, toolerr.CodeSavedSearchNotFound,
-		toolerr.CodeUnsafeSPL, toolerr.CodeSplunkAPI, toolerr.CodeJobNotFound, toolerr.CodeJobNotDone, toolerr.CodeJobFailed,
-		toolerr.CodeWaitTimeout, mcptool.CodeInternal} {
+	codes := toolerrCodes(t)
+	if len(codes) < 9 {
+		t.Fatalf("found %d codes in internal/toolerr; the reader is broken", len(codes))
+	}
+	for _, c := range append(codes, mcptool.CodeInternal) {
 		if !strings.Contains(usageTemplate, "\n| "+c+" |") {
 			t.Errorf("the manual's recovery table has no row for %s", c)
 		}
+	}
+}
+
+// toolerrCodes is the value of every Code* constant internal/toolerr declares,
+// mcptool's own codes resolved.
+func toolerrCodes(t *testing.T) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("..", "toolerr", "toolerr.go"), nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mcptoolCodes := map[string]string{"CodeInvalidArguments": mcptool.CodeInvalidArguments, "CodeMissingArgument": mcptool.CodeMissingArgument, "CodeInternal": mcptool.CodeInternal}
+	var out []string
+	for _, d := range file.Decls {
+		g, ok := d.(*ast.GenDecl)
+		if !ok || g.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range g.Specs {
+			vs := spec.(*ast.ValueSpec)
+			for i, name := range vs.Names {
+				if !strings.HasPrefix(name.Name, "Code") {
+					continue
+				}
+				switch v := vs.Values[i].(type) {
+				case *ast.BasicLit:
+					s, _ := strconv.Unquote(v.Value)
+					out = append(out, s)
+				case *ast.SelectorExpr:
+					c, ok := mcptoolCodes[v.Sel.Name]
+					if !ok {
+						t.Fatalf("%s names mcptool.%s, which this test does not know", name.Name, v.Sel.Name)
+					}
+					out = append(out, c)
+				default:
+					t.Fatalf("%s: a value this test cannot read", name.Name)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// tools/list shows the tools in the order Register adds them, which the
+// manual's table follows.
+func TestToolsAreListedInRegistrationOrder(t *testing.T) {
+	var got []string
+	for _, tl := range registeredTools(t) {
+		got = append(got, tl.Name)
+	}
+	want := []string{"run_query", "start_query", "check_job", "get_results", "cancel_job", "list_indexes",
+		"list_sourcetypes", "list_saved_searches", "run_saved_search", "get_usage"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("tools/list order %v, want %v", got, want)
 	}
 }

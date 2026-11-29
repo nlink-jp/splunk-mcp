@@ -50,7 +50,7 @@ Follow mcptool's migration policy (`docs/en/migration.md`, up to v0.1.6). The it
 6. **Tests (policy §5)**:
    - The tool tests sit on `tooltest` (`openServer` is `tooltest.Open`). A test that calls a handler directly passes its argument struct (`argsOf[T]`).
    - One `tooltest.ProbeMatrix`, and one `tooltest.SchemaContract` (no tool returns a path).
-   - The 18 refusals made before anything reaches Splunk (missing, empty or whitespace-only, range, `index`, `unsafe_spl`) are compared whole at the MCP level (code, message, details). Every mutant that renames an argument fails (10 sites). An unknown name and a name in another case are compared whole for every tool.
+   - The 20 refusals made before anything reaches Splunk (missing, empty or whitespace-only, range, `index`, `unsafe_spl`) are compared whole at the MCP level (code, message, details). Every mutant that renames an argument fails (10 sites). An unknown name and a name in another case are compared whole for every tool.
    - A test holds the manual's recovery table to every code a tool can return (read from `internal/toolerr`'s source).
    - So is that `get_usage` arrives as plain text, that `tools/list` keeps the registration order, that `serve` sets no `Workers` or `QueueDepth` (mcptool's defaults stand), and that mcptool's warnings reach the repository's logger.
    - Before and after are compared with `mcpsnap` v0.1.6 (before: v0.5.0 built from its tag, configured for a closed loopback port and no token; every call it sends is refused while its arguments are read, so nothing reaches Splunk).
@@ -72,7 +72,9 @@ These changes are one commit: all of them follow from replacing the shell with m
 - An error with no code came back as unstructured plain text, against the repository's rule that errors are structured. It is `internal_error` JSON.
 - A result that could not be encoded was answered with a JSON-RPC error rather than a tool result. It is an `internal_error` result (unreachable in tests: the tools' types cannot fail to encode).
 - Nothing held the manual's recovery table to the codes a tool can return. A test does; the table's `wait_timeout` and `job_failed` rows were corrected to the tools that return them and what they carry.
-- A `spl` of only whitespace passed the empty check and started a bare `search` (the default indexes and time range in full). `spl`, `sid` and `name` made of whitespace are refused as empty (the `fix(tools)` commit).
+- A `spl` of only whitespace passed the empty check and started a bare `search` (the default indexes and time range in full). `spl`, `sid` and `name` made of whitespace are refused as empty (the `fix(tools)` commit "a spl, sid or name of only whitespace is refused").
+
+- A result cut by `max_rows` fetched every row before the cut (120,000 rows in three 50,000-row pages to return 10; measured by the independent review). It fetches only the rows kept, and `omitted_rows` is reckoned from `total_rows` and the window asked for (the owner's decision to fix it in this version; the `fix(tools)` commit "a capped result fetches only the rows it keeps").
 
 ## Consequences
 

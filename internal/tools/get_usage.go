@@ -98,7 +98,7 @@ authority.
 | code | Meaning | Recovery |
 |---|---|---|
 | missing_argument | A required argument was not supplied; details.argument names it | Supply it |
-| invalid_arguments | An argument name no tool declares (usually a typo; names match exactly, case included), one of the wrong JSON type, an empty spl/sid/name, or a value out of range (max_rows, offset, count, index). details.argument names it. Nothing was sent to Splunk. | Fix that argument, e.g. unknown argument "max_rowz". Arguments are decoded strictly, so a misspelt max_rows is refused rather than ignored |
+| invalid_arguments | An argument name no tool declares (usually a typo; names match exactly, case included), one of the wrong JSON type, an empty or whitespace-only spl/sid/name, or a value out of range (max_rows, offset, count, index). details.argument names it. Nothing was sent to Splunk. | Fix that argument, e.g. unknown argument "max_rowz". Arguments are decoded strictly, so a misspelt max_rows is refused rather than ignored |
 | internal_error | The server could not encode a result ("the result could not be encoded"), or failed in a way nothing classified — a defect, not the call | Report the message; retrying the same call is unlikely to help |
 | unsafe_spl | Blocked write/delete command | Rework the SPL; allow_commands in config if truly intended |
 | wait_timeout | run_query or run_saved_search hit wait_seconds (list_sourcetypes its own wait); the job is still running | Poll check_job with the returned sid; get_results when done; or cancel_job |

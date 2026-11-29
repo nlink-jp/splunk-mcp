@@ -96,7 +96,7 @@ config.example.toml        Template config (one file per Splunk host)
   wrong type and a missing required argument by itself, naming it in
   `details.argument`; `TestEveryToolRefusesADeclaredNameInAnotherCase` walks
   every registered tool. A check inside a handler names its argument with
-  `.With("argument", …)` — an empty `spl`/`sid`/`name` is `invalid_arguments`,
+  `.With("argument", …)` — an empty or whitespace-only `spl`/`sid`/`name` is `invalid_arguments`,
   not `missing_argument` (that is for an argument left out).
 - list_sourcetypes interpolates the index arg into SPL — it is validated
   against `^[A-Za-z0-9_*-]+$` so injection is impossible; widen with care.

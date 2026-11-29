@@ -53,7 +53,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if logFile != nil {
-		defer logFile.Close()
+		defer func() { _ = logFile.Close() }()
 	}
 
 	c, err := client.New(cfg, logger)

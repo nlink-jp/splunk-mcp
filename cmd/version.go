@@ -13,7 +13,7 @@ var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Show version",
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Fprintln(cmd.OutOrStdout(), Version)
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), Version)
 	},
 }
 

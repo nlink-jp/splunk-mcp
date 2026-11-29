@@ -96,7 +96,7 @@ func TestSetup_OpensAndWritesToFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 
 	logger.Info("hello", "k", "v")
 
@@ -115,7 +115,7 @@ func TestSetup_RotatesPriorRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 
 	logger.Info("new run")
 

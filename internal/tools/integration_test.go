@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -177,9 +177,18 @@ func newTestDeps(t *testing.T, f *fakeSplunk, mod func(*config.Config)) *deps {
 func argsOf[A any](t *testing.T, v map[string]any) A {
 	t.Helper()
 	var a A
-	dec := json.NewDecoder(bytes.NewReader(mustJSON(t, v)))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
+	declared := map[string]bool{}
+	rt := reflect.TypeOf(a)
+	for i := 0; i < rt.NumField(); i++ {
+		name, _, _ := strings.Cut(rt.Field(i).Tag.Get("json"), ",")
+		declared[name] = true
+	}
+	for name := range v {
+		if !declared[name] {
+			t.Fatalf("argsOf: %s declares no argument %q (names match exactly, as mcptool matches them)", rt.Name(), name)
+		}
+	}
+	if err := json.Unmarshal(mustJSON(t, v), &a); err != nil {
 		t.Fatal(err)
 	}
 	return a
@@ -446,3 +455,4 @@ func TestGetUsage(t *testing.T) {
 		}
 	}
 }
+

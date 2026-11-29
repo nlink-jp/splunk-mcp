@@ -26,8 +26,8 @@ make test        # go test ./...  (no external dependencies)
 make check       # vet + test + build
 ```
 
-Unit tests cover the REST client, config, SPL prepend/guard, the MCP server
-skeleton, and the tool layer — the tool tests run against an in-process mock
+Unit tests cover the REST client, config, SPL prepend/guard, the MCP wiring
+(the server built on nlink-jp/mcptool, opened with its `tooltest`), and the tool layer — the tool tests run against an in-process mock
 Splunk (`internal/tools/integration_test.go`), so no container is needed.
 
 ## Integration tests (live Splunk container)

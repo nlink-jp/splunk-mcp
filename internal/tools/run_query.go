@@ -6,11 +6,12 @@ import (
 	"errors"
 	"time"
 
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
-var runQueryTool = mcpserver.Tool{
+var runQueryTool = mcptool.Tool{
 	Name: "run_query",
 	Description: "Run a SPL search and wait for completion. Uses Splunk's asynchronous job API " +
 		"(never oneshot/preview), so total_rows is always the exact final count. " +
@@ -39,13 +40,9 @@ type runQueryArgs struct {
 	MaxRows      *int     `json:"max_rows"`
 }
 
-func (d *deps) runQuery(ctx context.Context, args json.RawMessage) (any, error) {
-	var a runQueryArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) runQuery(ctx context.Context, a runQueryArgs) (any, error) {
 	if a.SPL == "" {
-		return nil, toolerr.New(toolerr.CodeMissingArgument, "spl is required")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "spl is required").With("argument", "spl")
 	}
 	maxRows, err := d.maxRows(a.MaxRows)
 	if err != nil {
@@ -70,7 +67,7 @@ func (d *deps) runQuery(ctx context.Context, args json.RawMessage) (any, error) 
 	status, err := d.client.WaitForJob(waitCtx, sid)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-			return nil, toolerr.Newf(toolerr.CodeWaitTimeout,
+			return nil, mcptool.Errorf(toolerr.CodeWaitTimeout,
 				"job still running after %.0fs; it continues server-side — poll check_job, fetch with get_results when done, or cancel_job",
 				wait).
 				WithDetails(map[string]any{"sid": sid})
@@ -94,7 +91,7 @@ func apiError(what string, err error) error {
 	if errors.Is(err, context.Canceled) {
 		return err
 	}
-	return toolerr.Newf(toolerr.CodeSplunkAPI, "%s: %v", what, err)
+	return mcptool.Errorf(toolerr.CodeSplunkAPI, "%s: %v", what, err)
 }
 
 // jobError maps client-layer errors from a wait/status call onto structured
@@ -105,14 +102,14 @@ func jobError(sid string, err error) error {
 	if errors.Is(err, context.Canceled) {
 		return err
 	}
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if errors.As(err, &te) {
 		return err
 	}
 	if isNotFound(err) {
-		return toolerr.Newf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", sid).
+		return mcptool.Errorf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", sid).
 			WithDetails(map[string]any{"sid": sid})
 	}
-	return toolerr.Newf(toolerr.CodeJobFailed, "%v", err).
+	return mcptool.Errorf(toolerr.CodeJobFailed, "%v", err).
 		WithDetails(map[string]any{"sid": sid})
 }

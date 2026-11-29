@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
-var cancelJobTool = mcpserver.Tool{
+var cancelJobTool = mcptool.Tool{
 	Name:        "cancel_job",
 	Description: "Cancel a running search job by SID.",
 	InputSchema: json.RawMessage(`{
@@ -21,18 +22,14 @@ var cancelJobTool = mcpserver.Tool{
 	}`),
 }
 
-func (d *deps) cancelJob(ctx context.Context, args json.RawMessage) (any, error) {
-	var a sidArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) cancelJob(ctx context.Context, a sidArgs) (any, error) {
 	if a.SID == "" {
-		return nil, toolerr.New(toolerr.CodeMissingArgument, "sid is required")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "sid is required").With("argument", "sid")
 	}
 
 	if err := d.client.CancelSearch(ctx, a.SID); err != nil {
 		if isNotFound(err) {
-			return nil, toolerr.Newf(toolerr.CodeJobNotFound, "job %s not found (already expired or wrong SID)", a.SID).
+			return nil, mcptool.Errorf(toolerr.CodeJobNotFound, "job %s not found (already expired or wrong SID)", a.SID).
 				WithDetails(map[string]any{"sid": a.SID})
 		}
 		return nil, apiError("cancel job", err)

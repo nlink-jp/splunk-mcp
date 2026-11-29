@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
-var getResultsTool = mcpserver.Tool{
+var getResultsTool = mcptool.Tool{
 	Name: "get_results",
 	Description: "Fetch results of a completed job. Defaults to all rows; use offset/count to page. " +
 		"The fetched slice is capped by max_rows the same way run_query's is.",
@@ -32,19 +33,15 @@ type getResultsArgs struct {
 	MaxRows *int   `json:"max_rows"`
 }
 
-func (d *deps) getResults(ctx context.Context, args json.RawMessage) (any, error) {
-	var a getResultsArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) getResults(ctx context.Context, a getResultsArgs) (any, error) {
 	if a.SID == "" {
-		return nil, toolerr.New(toolerr.CodeMissingArgument, "sid is required")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "sid is required").With("argument", "sid")
 	}
 	if a.Offset < 0 {
-		return nil, toolerr.New(toolerr.CodeInvalidArguments, "offset must be >= 0")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "offset must be >= 0").With("argument", "offset")
 	}
 	if a.Count < 0 {
-		return nil, toolerr.New(toolerr.CodeInvalidArguments, "count must be >= 0 (0 = all remaining)")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "count must be >= 0 (0 = all remaining)").With("argument", "count")
 	}
 	maxRows, err := d.maxRows(a.MaxRows)
 	if err != nil {
@@ -54,19 +51,19 @@ func (d *deps) getResults(ctx context.Context, args json.RawMessage) (any, error
 	status, err := d.client.GetJobStatus(ctx, a.SID)
 	if err != nil {
 		if isNotFound(err) {
-			return nil, toolerr.Newf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", a.SID).
+			return nil, mcptool.Errorf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", a.SID).
 				WithDetails(map[string]any{"sid": a.SID})
 		}
 		return nil, apiError("job status", err)
 	}
 	if !status.IsDone {
-		return nil, toolerr.Newf(toolerr.CodeJobNotDone,
+		return nil, mcptool.Errorf(toolerr.CodeJobNotDone,
 			"job %s is %s; wait for is_done via check_job before fetching results", a.SID, status.DispatchState).
 			WithDetails(map[string]any{"sid": a.SID, "dispatch_state": status.DispatchState})
 	}
 	if status.DispatchState == "FAILED" {
 		msgs := status.FailureMessages()
-		return nil, toolerr.Newf(toolerr.CodeJobFailed, "job %s failed", a.SID).
+		return nil, mcptool.Errorf(toolerr.CodeJobFailed, "job %s failed", a.SID).
 			WithDetails(map[string]any{"sid": a.SID, "error_messages": msgs})
 	}
 

@@ -6,20 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
 )
 
-var getUsageTool = mcpserver.Tool{
+var getUsageTool = mcptool.Tool{
 	Name:        "get_usage",
 	Description: "Full tool reference for splunk-mcp: workflow, result-delivery contract, and error-recovery table. Call this before your first query.",
 	InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
 }
 
-func (d *deps) getUsage(ctx context.Context, args json.RawMessage) (any, error) {
-	// No arguments — which still means "none", not "any".
-	if err := parseArgs(args, &struct{}{}); err != nil {
-		return nil, err
-	}
+func (d *deps) getUsage(ctx context.Context) (any, error) {
 	host := d.cfg.Host
 	if host == "" {
 		host = "(not configured — set [splunk] host or SPLUNK_HOST)"
@@ -29,9 +25,7 @@ func (d *deps) getUsage(ctx context.Context, args json.RawMessage) (any, error) 
 		allow = strings.Join(d.cfg.AllowCommands, ", ")
 	}
 	text := fmt.Sprintf(usageTemplate, host, d.cfg.MaxRows, allow)
-	return mcpserver.RawResult{
-		Content: []mcpserver.ContentBlock{{Type: "text", Text: text}},
-	}, nil
+	return mcptool.Text(text), nil
 }
 
 // usageTemplate is the get_usage document. Verb placeholders: host,
@@ -103,8 +97,9 @@ authority.
 
 | code | Meaning | Recovery |
 |---|---|---|
-| missing_argument | A required argument was not supplied | Supply it; the message names it |
-| invalid_arguments | An argument name no tool declares (usually a typo), or one of the wrong JSON type. Nothing was sent to Splunk. | Fix the spelling or the type; the message names the field, e.g. unknown field "max_rowz". Arguments are decoded strictly, so a misspelt max_rows is refused rather than ignored |
+| missing_argument | A required argument was not supplied; details.argument names it | Supply it |
+| invalid_arguments | An argument name no tool declares (usually a typo; names match exactly, case included), one of the wrong JSON type, an empty spl/sid/name, or a value out of range (max_rows, offset, count, index). details.argument names it. Nothing was sent to Splunk. | Fix that argument, e.g. unknown argument "max_rowz". Arguments are decoded strictly, so a misspelt max_rows is refused rather than ignored |
+| internal_error | The server could not encode a result ("the result could not be encoded"), or failed in a way nothing classified — a defect, not the call | Report the message; retrying the same call is unlikely to help |
 | unsafe_spl | Blocked write/delete command | Rework the SPL; allow_commands in config if truly intended |
 | wait_timeout | run_query hit wait_seconds; job still running | Poll check_job with the returned sid; get_results when done; or cancel_job |
 | job_not_done | get_results on an unfinished job | Poll check_job until is_done |

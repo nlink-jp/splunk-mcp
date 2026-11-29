@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **The MCP tools run on the organization's tool-conventions module,
+  nlink-jp/mcptool** (ADR-0002, organization ADR-031): arguments are decoded
+  before a tool runs, the server is run by mcptool's `serve.Run`, and the
+  error type is mcptool's. What a client sees:
+  - **Argument errors name the argument** in `details.argument`. `spl`, `sid`
+    or `name` left out (or `null`) is `missing_argument`, worded `missing
+    required argument "…"`; an empty one is now `invalid_arguments` (it was
+    `missing_argument`), with today's message. A negative `max_rows`,
+    `offset` or `count` and a malformed `index` stay `invalid_arguments`. An
+    unknown name or a wrong type is worded `unknown argument "…"` /
+    `argument "…" must be …` (in place of `invalid arguments: json: …`).
+  - `<`, `>` and `&` arrive unescaped in results (log rows, saved-search SPL,
+    `error_messages`) and in error texts. The values are the same.
+  - A result that cannot be encoded is an `internal_error` result (it was a
+    JSON-RPC error), and an error with no code is `internal_error` JSON (it
+    was plain text). The manual's recovery table gains the `internal_error`
+    row, and a test now holds the table to every code a tool can return.
+  - With several problems in one call, the first one reported may change
+    (unknown → missing → type).
+
 ## [0.5.0] - 2026-11-28
 
 ### Added

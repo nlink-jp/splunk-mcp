@@ -12,6 +12,7 @@ import (
 
 	"github.com/nlink-jp/mcp"
 	"github.com/nlink-jp/mcp/client"
+	"github.com/nlink-jp/mcptool/serve"
 )
 
 // withConfig points serve at a config file holding only a host, which is
@@ -40,13 +41,14 @@ func withStreams(t *testing.T, in io.Reader, out io.Writer) {
 }
 
 // SIGINT and SIGTERM end the server through its ctx, even while stdin is
-// open (server-migration §2), and both are the ones registered.
+// open (server-migration §2), and both are the ones registered (mcptool's
+// serve.Run, ADR-0002).
 func TestASignalEndsTheServer(t *testing.T) {
 	withConfig(t)
-	orig := notifyContext
-	t.Cleanup(func() { notifyContext = orig })
+	orig := serve.NotifyContext
+	t.Cleanup(func() { serve.NotifyContext = orig })
 	var registered []os.Signal
-	notifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
+	serve.NotifyContext = func(parent context.Context, sigs ...os.Signal) (context.Context, context.CancelFunc) {
 		registered = sigs
 		ctx, cancel := context.WithCancel(parent)
 		go func() { time.Sleep(100 * time.Millisecond); cancel() }() // the signal arrives

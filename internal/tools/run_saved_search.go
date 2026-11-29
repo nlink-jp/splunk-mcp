@@ -6,12 +6,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/client"
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
-var runSavedSearchTool = mcpserver.Tool{
+var runSavedSearchTool = mcptool.Tool{
 	Name: "run_saved_search",
 	Description: "Dispatch a saved search by name, wait for completion, and return results under " +
 		"the same exact-count / max_rows contract as run_query. Alert actions are never " +
@@ -39,13 +40,9 @@ type runSavedSearchArgs struct {
 	MaxRows      *int     `json:"max_rows"`
 }
 
-func (d *deps) runSavedSearch(ctx context.Context, args json.RawMessage) (any, error) {
-	var a runSavedSearchArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) runSavedSearch(ctx context.Context, a runSavedSearchArgs) (any, error) {
 	if a.Name == "" {
-		return nil, toolerr.New(toolerr.CodeMissingArgument, "name is required")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "name is required").With("argument", "name")
 	}
 	maxRows, err := d.maxRows(a.MaxRows)
 	if err != nil {
@@ -59,7 +56,7 @@ func (d *deps) runSavedSearch(ctx context.Context, args json.RawMessage) (any, e
 	sid, err := d.client.DispatchSavedSearch(ctx, a.Name, a.EarliestTime, a.LatestTime)
 	if err != nil {
 		if errors.Is(err, client.ErrSavedSearchNotFound) {
-			return nil, toolerr.Newf(toolerr.CodeSavedSearchNotFound,
+			return nil, mcptool.Errorf(toolerr.CodeSavedSearchNotFound,
 				"saved search %q not found in the configured app/owner namespace (see list_saved_searches)", a.Name).
 				WithDetails(map[string]any{"name": a.Name})
 		}
@@ -72,7 +69,7 @@ func (d *deps) runSavedSearch(ctx context.Context, args json.RawMessage) (any, e
 	status, err := d.client.WaitForJob(waitCtx, sid)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-			return nil, toolerr.Newf(toolerr.CodeWaitTimeout,
+			return nil, mcptool.Errorf(toolerr.CodeWaitTimeout,
 				"saved search %q still running after %.0fs; poll check_job, fetch with get_results when done, or cancel_job",
 				a.Name, wait).
 				WithDetails(map[string]any{"sid": sid, "name": a.Name})

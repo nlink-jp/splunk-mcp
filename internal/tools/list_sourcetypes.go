@@ -8,11 +8,12 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
-var listSourcetypesTool = mcpserver.Tool{
+var listSourcetypesTool = mcptool.Tool{
 	Name: "list_sourcetypes",
 	Description: "List sourcetypes (with event counts and time bounds) via '| metadata type=sourcetypes'. " +
 		"Runs as a search job, so counts are exact for the given index and time window.",
@@ -40,18 +41,14 @@ type listSourcetypesArgs struct {
 	MaxRows      *int   `json:"max_rows"`
 }
 
-func (d *deps) listSourcetypes(ctx context.Context, args json.RawMessage) (any, error) {
-	var a listSourcetypesArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) listSourcetypes(ctx context.Context, a listSourcetypesArgs) (any, error) {
 	index := a.Index
 	if index == "" {
 		index = "*"
 	}
 	if !indexNamePattern.MatchString(index) {
-		return nil, toolerr.Newf(toolerr.CodeInvalidArguments,
-			"index must match %s (got %q)", indexNamePattern.String(), index)
+		return nil, mcptool.Errorf(toolerr.CodeInvalidArguments,
+			"index must match %s (got %q)", indexNamePattern.String(), index).With("argument", "index")
 	}
 	maxRows, err := d.maxRows(a.MaxRows)
 	if err != nil {
@@ -70,7 +67,7 @@ func (d *deps) listSourcetypes(ctx context.Context, args json.RawMessage) (any, 
 	status, err := d.client.WaitForJob(waitCtx, sid)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-			return nil, toolerr.Newf(toolerr.CodeWaitTimeout,
+			return nil, mcptool.Errorf(toolerr.CodeWaitTimeout,
 				"metadata search still running; poll check_job").
 				WithDetails(map[string]any{"sid": sid})
 		}

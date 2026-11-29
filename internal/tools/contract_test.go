@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/nlink-jp/mcptool"
+
+	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
 // A tool description and the usage manual are the only places the model
@@ -126,6 +130,18 @@ func TestEveryRequiredNameIsDeclared(t *testing.T) {
 				t.Errorf("tool %q requires %q but does not declare it in properties: "+
 					"a strict client refuses the whole tool list", tool.name, name)
 			}
+		}
+	}
+}
+
+// Every code a tool can answer with has a row in the manual's recovery table:
+// the codes of internal/toolerr and mcptool's internal_error.
+func TestTheManualHasARowForEveryCode(t *testing.T) {
+	for _, c := range []string{toolerr.CodeInvalidArguments, toolerr.CodeMissingArgument, toolerr.CodeSavedSearchNotFound,
+		toolerr.CodeUnsafeSPL, toolerr.CodeSplunkAPI, toolerr.CodeJobNotFound, toolerr.CodeJobNotDone, toolerr.CodeJobFailed,
+		toolerr.CodeWaitTimeout, mcptool.CodeInternal} {
+		if !strings.Contains(usageTemplate, "\n| "+c+" |") {
+			t.Errorf("the manual's recovery table has no row for %s", c)
 		}
 	}
 }

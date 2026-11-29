@@ -14,7 +14,7 @@ func TestRunQuery_CancelledBeforeStartStartsNoSearch(t *testing.T) {
 	d := newTestDeps(t, f, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := d.runQuery(ctx, mustJSON(t, map[string]any{"spl": "index=main"})); err == nil {
+	if _, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{"spl": "index=main"})); err == nil {
 		t.Fatal("a cancelled run_query returned a result")
 	}
 	f.mu.Lock()
@@ -33,15 +33,15 @@ func TestRunQuery_CancelledWhileWaitingIsNotAFailedJob(t *testing.T) {
 		call func(*deps, context.Context) error
 	}{
 		{"run_query", func(d *deps, ctx context.Context) error {
-			_, err := d.runQuery(ctx, mustJSON(t, map[string]any{"spl": "index=main"}))
+			_, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{"spl": "index=main"}))
 			return err
 		}},
 		{"run_saved_search", func(d *deps, ctx context.Context) error {
-			_, err := d.runSavedSearch(ctx, mustJSON(t, map[string]any{"name": "nightly"}))
+			_, err := d.runSavedSearch(ctx, argsOf[runSavedSearchArgs](t, map[string]any{"name": "nightly"}))
 			return err
 		}},
 		{"list_sourcetypes", func(d *deps, ctx context.Context) error {
-			_, err := d.listSourcetypes(ctx, mustJSON(t, map[string]any{}))
+			_, err := d.listSourcetypes(ctx, argsOf[listSourcetypesArgs](t, map[string]any{}))
 			return err
 		}},
 	} {
@@ -72,15 +72,15 @@ func TestACancelledAPICallIsNotASplunkFailure(t *testing.T) {
 		call func(*deps, context.Context) error
 	}{
 		{"run_query", func(d *deps, ctx context.Context) error {
-			_, err := d.runQuery(ctx, mustJSON(t, map[string]any{"spl": "index=main"}))
+			_, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{"spl": "index=main"}))
 			return err
 		}},
 		{"check_job", func(d *deps, ctx context.Context) error {
-			_, err := d.checkJob(ctx, mustJSON(t, map[string]any{"sid": "sid_test_1"}))
+			_, err := d.checkJob(ctx, argsOf[sidArgs](t, map[string]any{"sid": "sid_test_1"}))
 			return err
 		}},
 		{"list_indexes", func(d *deps, ctx context.Context) error {
-			_, err := d.listIndexes(ctx, mustJSON(t, map[string]any{}))
+			_, err := d.listIndexes(ctx)
 			return err
 		}},
 	} {
@@ -104,11 +104,11 @@ func TestACallCancelledWhileFetchingIsTheCancellation(t *testing.T) {
 		call func(*deps, context.Context) error
 	}{
 		{"run_query", func(d *deps, ctx context.Context) error {
-			_, err := d.runQuery(ctx, mustJSON(t, map[string]any{"spl": "index=main"}))
+			_, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{"spl": "index=main"}))
 			return err
 		}},
 		{"get_results", func(d *deps, ctx context.Context) error {
-			_, err := d.getResults(ctx, mustJSON(t, map[string]any{"sid": "sid_test_1"}))
+			_, err := d.getResults(ctx, argsOf[getResultsArgs](t, map[string]any{"sid": "sid_test_1"}))
 			return err
 		}},
 	} {

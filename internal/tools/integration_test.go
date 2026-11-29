@@ -15,9 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/client"
 	"github.com/nlink-jp/splunk-mcp/internal/config"
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
@@ -169,6 +170,17 @@ func newTestDeps(t *testing.T, f *fakeSplunk, mod func(*config.Config)) *deps {
 	return &deps{client: c, cfg: cfg, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
 
+// argsOf is a tool's arguments, given as a JSON object, decoded into its
+// argument struct the way mcptool decodes them before the handler runs.
+func argsOf[A any](t *testing.T, v map[string]any) A {
+	t.Helper()
+	var a A
+	if err := json.Unmarshal(mustJSON(t, v), &a); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
 func mustJSON(t *testing.T, v any) json.RawMessage {
 	t.Helper()
 	b, err := json.Marshal(v)
@@ -178,11 +190,11 @@ func mustJSON(t *testing.T, v any) json.RawMessage {
 	return b
 }
 
-func asToolErr(t *testing.T, err error) *toolerr.Error {
+func asToolErr(t *testing.T, err error) *mcptool.Error {
 	t.Helper()
-	var te *toolerr.Error
+	var te *mcptool.Error
 	if !errors.As(err, &te) {
-		t.Fatalf("expected *toolerr.Error, got %T: %v", err, err)
+		t.Fatalf("expected *mcptool.Error, got %T: %v", err, err)
 	}
 	return te
 }
@@ -191,7 +203,7 @@ func TestRunQuery_Inline(t *testing.T) {
 	f := &fakeSplunk{rows: 7, pollsUntilDone: 2}
 	d := newTestDeps(t, f, nil)
 
-	out, err := d.runQuery(context.Background(), mustJSON(t, map[string]any{
+	out, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{
 		"spl": "index=main | stats count by host",
 	}))
 	if err != nil {
@@ -219,7 +231,7 @@ func TestRunQuery_CappedAndCounted(t *testing.T) {
 	f := &fakeSplunk{rows: 12}
 	d := newTestDeps(t, f, func(c *config.Config) { c.MaxRows = 5 })
 
-	out, err := d.runQuery(context.Background(), mustJSON(t, map[string]any{"spl": "index=main"}))
+	out, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{"spl": "index=main"}))
 	if err != nil {
 		t.Fatalf("runQuery: %v", err)
 	}
@@ -244,7 +256,7 @@ func TestRunQuery_PerCallMaxRows(t *testing.T) {
 	f := &fakeSplunk{rows: 12}
 	d := newTestDeps(t, f, func(c *config.Config) { c.MaxRows = 5 })
 
-	out, err := d.runQuery(context.Background(), mustJSON(t, map[string]any{
+	out, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{
 		"spl": "index=main", "max_rows": 0,
 	}))
 	if err != nil {
@@ -260,7 +272,7 @@ func TestRunQuery_GuardAllowlist(t *testing.T) {
 	f := &fakeSplunk{rows: 1}
 	d := newTestDeps(t, f, func(c *config.Config) { c.AllowCommands = []string{"collect"} })
 
-	_, err := d.runQuery(context.Background(), mustJSON(t, map[string]any{
+	_, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{
 		"spl": "index=main | collect index=summary",
 	}))
 	if err != nil {
@@ -272,7 +284,7 @@ func TestRunQuery_WaitTimeout(t *testing.T) {
 	f := &fakeSplunk{neverDone: true}
 	d := newTestDeps(t, f, nil)
 
-	_, err := d.runQuery(context.Background(), mustJSON(t, map[string]any{
+	_, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{
 		"spl":          "index=main",
 		"wait_seconds": 0.02,
 	}))
@@ -293,7 +305,7 @@ func TestRunQuery_JobFailed(t *testing.T) {
 	f := &fakeSplunk{failed: true, failText: "Unknown search command 'frobnicate'."}
 	d := newTestDeps(t, f, nil)
 
-	_, err := d.runQuery(context.Background(), mustJSON(t, map[string]any{"spl": "index=main | frobnicate"}))
+	_, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{"spl": "index=main | frobnicate"}))
 	te := asToolErr(t, err)
 	if te.Code != toolerr.CodeJobFailed {
 		t.Fatalf("code = %q, want job_failed", te.Code)
@@ -303,11 +315,13 @@ func TestRunQuery_JobFailed(t *testing.T) {
 	}
 }
 
-func TestRunQuery_MissingSPL(t *testing.T) {
+// An empty spl reaching the handler is refused by name (a spl left out
+// never reaches it: mcptool answers missing_argument; schema_test.go).
+func TestRunQuery_EmptySPL(t *testing.T) {
 	d := newTestDeps(t, &fakeSplunk{}, nil)
-	_, err := d.runQuery(context.Background(), mustJSON(t, map[string]any{}))
-	if te := asToolErr(t, err); te.Code != toolerr.CodeMissingArgument {
-		t.Fatalf("code = %q, want missing_argument", te.Code)
+	_, err := d.runQuery(context.Background(), argsOf[runQueryArgs](t, map[string]any{"spl": ""}))
+	if te := asToolErr(t, err); te.Code != toolerr.CodeInvalidArguments || te.Message != "spl is required" || te.Details["argument"] != "spl" {
+		t.Fatalf("%+v, want invalid_arguments naming spl", te)
 	}
 }
 
@@ -320,7 +334,7 @@ func TestAsyncFlow_StartCheckResults(t *testing.T) {
 	ctx := context.Background()
 
 	// start_query
-	out, err := d.startQuery(ctx, mustJSON(t, map[string]any{"spl": "index=main"}))
+	out, err := d.startQuery(ctx, argsOf[startQueryArgs](t, map[string]any{"spl": "index=main"}))
 	if err != nil {
 		t.Fatalf("startQuery: %v", err)
 	}
@@ -330,7 +344,7 @@ func TestAsyncFlow_StartCheckResults(t *testing.T) {
 	}
 
 	// check_job: first poll not done.
-	out, err = d.checkJob(ctx, mustJSON(t, map[string]any{"sid": sid}))
+	out, err = d.checkJob(ctx, argsOf[sidArgs](t, map[string]any{"sid": sid}))
 	if err != nil {
 		t.Fatalf("checkJob: %v", err)
 	}
@@ -340,13 +354,13 @@ func TestAsyncFlow_StartCheckResults(t *testing.T) {
 	}
 
 	// get_results while running → job_not_done.
-	_, err = d.getResults(ctx, mustJSON(t, map[string]any{"sid": sid}))
+	_, err = d.getResults(ctx, argsOf[getResultsArgs](t, map[string]any{"sid": sid}))
 	if te := asToolErr(t, err); te.Code != toolerr.CodeJobNotDone {
 		t.Fatalf("code = %q, want job_not_done", te.Code)
 	}
 
 	// Second poll: done with final count.
-	out, err = d.checkJob(ctx, mustJSON(t, map[string]any{"sid": sid}))
+	out, err = d.checkJob(ctx, argsOf[sidArgs](t, map[string]any{"sid": sid}))
 	if err != nil {
 		t.Fatalf("checkJob: %v", err)
 	}
@@ -356,7 +370,7 @@ func TestAsyncFlow_StartCheckResults(t *testing.T) {
 	}
 
 	// get_results now succeeds.
-	out, err = d.getResults(ctx, mustJSON(t, map[string]any{"sid": sid}))
+	out, err = d.getResults(ctx, argsOf[getResultsArgs](t, map[string]any{"sid": sid}))
 	if err != nil {
 		t.Fatalf("getResults: %v", err)
 	}
@@ -370,7 +384,7 @@ func TestGetResults_OffsetCount(t *testing.T) {
 	f := &fakeSplunk{rows: 50}
 	d := newTestDeps(t, f, nil)
 
-	out, err := d.getResults(context.Background(), mustJSON(t, map[string]any{
+	out, err := d.getResults(context.Background(), argsOf[getResultsArgs](t, map[string]any{
 		"sid": "sid_test_1", "offset": 10, "count": 5,
 	}))
 	if err != nil {
@@ -394,7 +408,7 @@ func TestGetResults_OffsetCount(t *testing.T) {
 
 func TestGetResults_UnknownSID(t *testing.T) {
 	d := newTestDeps(t, &fakeSplunk{rows: 1}, nil)
-	_, err := d.getResults(context.Background(), mustJSON(t, map[string]any{"sid": "nope"}))
+	_, err := d.getResults(context.Background(), argsOf[getResultsArgs](t, map[string]any{"sid": "nope"}))
 	if te := asToolErr(t, err); te.Code != toolerr.CodeJobNotFound {
 		t.Fatalf("code = %q, want job_not_found", te.Code)
 	}
@@ -404,7 +418,7 @@ func TestCancelJob(t *testing.T) {
 	f := &fakeSplunk{}
 	d := newTestDeps(t, f, nil)
 
-	out, err := d.cancelJob(context.Background(), mustJSON(t, map[string]any{"sid": "sid_test_1"}))
+	out, err := d.cancelJob(context.Background(), argsOf[sidArgs](t, map[string]any{"sid": "sid_test_1"}))
 	if err != nil {
 		t.Fatalf("cancelJob: %v", err)
 	}
@@ -417,20 +431,11 @@ func TestCancelJob(t *testing.T) {
 }
 
 func TestGetUsage(t *testing.T) {
-	d := newTestDeps(t, &fakeSplunk{}, nil)
-	out, err := d.getUsage(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("getUsage: %v", err)
+	// The manual comes back as one plain-text block, not JSON.
+	text, isErr := callText(t, openServer(t, newTestServer), "get_usage", `{}`)
+	if isErr || strings.HasPrefix(text, "{") {
+		t.Fatalf("get_usage: %.200s (isError=%v)", text, isErr)
 	}
-	// getUsage returns a RawResult with one text block.
-	rr, ok := out.(mcpserver.RawResult)
-	if !ok {
-		t.Fatalf("expected mcpserver.RawResult, got %T", out)
-	}
-	if len(rr.Content) != 1 || rr.Content[0].Type != "text" {
-		t.Fatalf("expected one text content block, got %+v", rr.Content)
-	}
-	text := rr.Content[0].Text
 	for _, want := range []string{"run_query", "start_query", "check_job", "get_results", "cancel_job", "max_rows"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("usage text missing %q", want)

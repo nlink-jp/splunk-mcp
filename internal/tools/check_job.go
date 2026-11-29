@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/client"
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
-var checkJobTool = mcpserver.Tool{
+var checkJobTool = mcptool.Tool{
 	Name: "check_job",
 	Description: "Check the status of a search job by SID. Returns dispatch state and, once done, " +
 		"the exact result count.",
@@ -28,19 +29,15 @@ type sidArgs struct {
 	SID string `json:"sid"`
 }
 
-func (d *deps) checkJob(ctx context.Context, args json.RawMessage) (any, error) {
-	var a sidArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) checkJob(ctx context.Context, a sidArgs) (any, error) {
 	if a.SID == "" {
-		return nil, toolerr.New(toolerr.CodeMissingArgument, "sid is required")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "sid is required").With("argument", "sid")
 	}
 
 	status, err := d.client.GetJobStatus(ctx, a.SID)
 	if err != nil {
 		if isNotFound(err) {
-			return nil, toolerr.Newf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", a.SID).
+			return nil, mcptool.Errorf(toolerr.CodeJobNotFound, "job %s not found (expired TTL or wrong SID)", a.SID).
 				WithDetails(map[string]any{"sid": a.SID})
 		}
 		return nil, apiError("job status", err)

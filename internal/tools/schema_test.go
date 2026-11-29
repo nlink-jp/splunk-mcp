@@ -11,10 +11,9 @@ import (
 	"time"
 
 	"github.com/nlink-jp/mcp"
+	"github.com/nlink-jp/mcptool"
 
 	"github.com/nlink-jp/splunk-mcp/internal/config"
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
-	"github.com/nlink-jp/splunk-mcp/internal/transport"
 )
 
 // listedTool is one entry of a tools/list reply.
@@ -49,11 +48,16 @@ func registeredTools(t *testing.T) []listedTool {
 }
 
 // newTestServer is the production registry on a server with a nil client.
-func newTestServer(tr *transport.StdioTransport) *mcpserver.Server {
+func newTestServer(t testing.TB) *mcptool.Server {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := mcpserver.New("splunk-mcp", "test", tr, logger)
-	Register(srv, nil, config.Default(), logger)
-	return srv
+	ms, err := mcptool.New(mcptool.Info{Name: "splunk-mcp", Version: "test"}, mcptool.Options{Logger: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Register(ms, nil, config.Default(), logger); err != nil {
+		t.Fatal(err)
+	}
+	return ms
 }
 
 // TestEveryToolSchemaIsClosed is the arch test organization ADR-021 §10
@@ -166,11 +170,8 @@ func TestEveryToolRefusesAnUnknownArgument(t *testing.T) {
 			// "invalid arguments" has to re-read the schema to find its own
 			// typo. Match the decoder's phrasing, not just the field name — a
 			// message naming a required argument can contain it by coincidence.
-			if want := `unknown field \"` + field + `\"`; !strings.Contains(text, want) {
+			if want := `{"code":"invalid_arguments","message":"unknown argument \"` + field + `\"","details":{"argument":"` + field + `"}}`; text != want {
 				t.Errorf("%s: error does not name the offending argument: want %s, got %s", tl.Name, want, text)
-			}
-			if !strings.Contains(text, "invalid_arguments") {
-				t.Errorf("%s: error does not carry the invalid_arguments code: %s", tl.Name, text)
 			}
 		})
 	}
@@ -198,7 +199,7 @@ func TestEveryToolRefusesADeclaredNameInAnotherCase(t *testing.T) {
 		variant := strings.ToUpper(name)
 		// null decodes into any type, so only the name can refuse it.
 		text, isErr := callTool(t, tl.Name, `{"`+variant+`":null}`)
-		if !isErr || !strings.Contains(text, `unknown field \"`+variant+`\"`) {
+		if !isErr || text != `{"code":"invalid_arguments","message":"unknown argument \"`+variant+`\"","details":{"argument":"`+variant+`"}}` {
 			t.Errorf("%s accepted %s for %s: %s", tl.Name, variant, name, text)
 		}
 		checked++
@@ -247,17 +248,8 @@ func TestMisspelledMaxRowsIsRefused(t *testing.T) {
 	if !isErr {
 		t.Fatalf("get_results accepted max_rowz: %s", text)
 	}
-	if !strings.Contains(text, `unknown field \"max_rowz\"`) {
+	if text != `{"code":"invalid_arguments","message":"unknown argument \"max_rowz\"","details":{"argument":"max_rowz"}}` {
 		t.Errorf("error does not name max_rowz: %s", text)
-	}
-	// And the correct spelling still binds, which is what makes the rejection
-	// above a fix rather than a wall.
-	var a getResultsArgs
-	if err := parseArgs(json.RawMessage(`{"sid":"abc","max_rows":10}`), &a); err != nil {
-		t.Fatalf("the correct spelling was refused: %v", err)
-	}
-	if a.MaxRows == nil || *a.MaxRows != 10 {
-		t.Fatalf("max_rows did not bind: %v", a.MaxRows)
 	}
 }
 
@@ -281,8 +273,8 @@ func TestMalformedArgumentsAreRefused(t *testing.T) {
 			if !isErr {
 				t.Fatalf("%s accepted malformed arguments: %s", tc.tool, text)
 			}
-			if !strings.Contains(text, "invalid arguments") {
-				t.Errorf("%s: error is not a decode error: %s", tc.tool, text)
+			if !strings.Contains(text, `"code":"invalid_arguments"`) || !strings.Contains(text, `"argument":`) {
+				t.Errorf("%s: error is not an argument error naming the argument: %s", tc.tool, text)
 			}
 		})
 	}
@@ -304,12 +296,15 @@ func TestArgumentsThatAreNotAnObjectAreRefusedByTheProtocol(t *testing.T) {
 
 // TestOmittedArgumentsStillMeanNone pins the boundary of the change: strict
 // decoding must not turn a legitimately argument-less call into an error.
-// Checked at parseArgs, because a tool that gets past the decode goes on to
-// call Splunk.
+// get_usage takes none and calls no Splunk endpoint.
 func TestOmittedArgumentsStillMeanNone(t *testing.T) {
-	for _, args := range []string{``, `{}`, `null`} {
-		if err := parseArgs(json.RawMessage(args), &struct{}{}); err != nil {
-			t.Errorf("arguments %q were refused: %v", args, err)
+	cl := openServer(t, newTestServer)
+	for _, args := range []any{nil, json.RawMessage(`{}`), json.RawMessage(`null`)} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		res, err := cl.CallTool(ctx, "get_usage", args, nil)
+		cancel()
+		if err != nil || res.IsError {
+			t.Errorf("arguments %v were refused: %v %+v", args, err, res)
 		}
 	}
 }

@@ -23,7 +23,7 @@ func TestListIndexes(t *testing.T) {
 	}
 	d := newTestDeps(t, f, nil)
 
-	out, err := d.listIndexes(context.Background(), nil)
+	out, err := d.listIndexes(context.Background())
 	if err != nil {
 		t.Fatalf("listIndexes: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestListSourcetypes_BuildsMetadataSPL(t *testing.T) {
 	f := &fakeSplunk{rows: 2}
 	d := newTestDeps(t, f, nil)
 
-	_, err := d.listSourcetypes(context.Background(), mustJSON(t, map[string]any{
+	_, err := d.listSourcetypes(context.Background(), argsOf[listSourcetypesArgs](t, map[string]any{
 		"index": "main",
 	}))
 	if err != nil {
@@ -60,7 +60,7 @@ func TestListSourcetypes_DefaultsToAllIndexes(t *testing.T) {
 	f := &fakeSplunk{rows: 1}
 	d := newTestDeps(t, f, nil)
 
-	if _, err := d.listSourcetypes(context.Background(), nil); err != nil {
+	if _, err := d.listSourcetypes(context.Background(), listSourcetypesArgs{}); err != nil {
 		t.Fatalf("listSourcetypes: %v", err)
 	}
 	if !strings.Contains(f.lastSPL, "index=*") {
@@ -78,7 +78,7 @@ func TestListSourcetypes_RejectsInjection(t *testing.T) {
 		`main" OR 1=1`,
 		"main index=other",
 	} {
-		_, err := d.listSourcetypes(context.Background(), mustJSON(t, map[string]any{"index": bad}))
+		_, err := d.listSourcetypes(context.Background(), argsOf[listSourcetypesArgs](t, map[string]any{"index": bad}))
 		te := asToolErr(t, err)
 		if te.Code != toolerr.CodeInvalidArguments {
 			t.Errorf("index %q: code = %q, want invalid_arguments", bad, te.Code)
@@ -101,7 +101,7 @@ func TestListSavedSearches(t *testing.T) {
 	}
 	d := newTestDeps(t, f, nil)
 
-	out, err := d.listSavedSearches(context.Background(), nil)
+	out, err := d.listSavedSearches(context.Background())
 	if err != nil {
 		t.Fatalf("listSavedSearches: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestRunSavedSearch_FullFlow(t *testing.T) {
 	f := &fakeSplunk{rows: 4, savedSearchName: "Daily Errors"}
 	d := newTestDeps(t, f, nil)
 
-	out, err := d.runSavedSearch(context.Background(), mustJSON(t, map[string]any{
+	out, err := d.runSavedSearch(context.Background(), argsOf[runSavedSearchArgs](t, map[string]any{
 		"name": "Daily Errors", "earliest_time": "-24h", "latest_time": "now",
 	}))
 	if err != nil {
@@ -145,17 +145,17 @@ func TestRunSavedSearch_NotFound(t *testing.T) {
 	f := &fakeSplunk{savedSearchName: "Exists"}
 	d := newTestDeps(t, f, nil)
 
-	_, err := d.runSavedSearch(context.Background(), mustJSON(t, map[string]any{"name": "Missing"}))
+	_, err := d.runSavedSearch(context.Background(), argsOf[runSavedSearchArgs](t, map[string]any{"name": "Missing"}))
 	te := asToolErr(t, err)
 	if te.Code != toolerr.CodeSavedSearchNotFound {
 		t.Fatalf("code = %q, want saved_search_not_found", te.Code)
 	}
 }
 
-func TestRunSavedSearch_MissingName(t *testing.T) {
+func TestRunSavedSearch_EmptyName(t *testing.T) {
 	d := newTestDeps(t, &fakeSplunk{}, nil)
-	_, err := d.runSavedSearch(context.Background(), nil)
-	if te := asToolErr(t, err); te.Code != toolerr.CodeMissingArgument {
-		t.Fatalf("code = %q, want missing_argument", te.Code)
+	_, err := d.runSavedSearch(context.Background(), runSavedSearchArgs{})
+	if te := asToolErr(t, err); te.Code != toolerr.CodeInvalidArguments || te.Message != "name is required" || te.Details["argument"] != "name" {
+		t.Fatalf("%+v, want invalid_arguments naming name", te)
 	}
 }

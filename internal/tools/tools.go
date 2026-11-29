@@ -9,14 +9,14 @@
 package tools
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/client"
 	"github.com/nlink-jp/splunk-mcp/internal/config"
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
 	"github.com/nlink-jp/splunk-mcp/internal/spl"
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
@@ -32,26 +32,35 @@ type deps struct {
 	logger *slog.Logger
 }
 
-// Register registers all splunk-mcp tools on the server.
-func Register(srv *mcpserver.Server, c *client.Client, cfg *config.Config, logger *slog.Logger) {
+// Register adds every splunk-mcp tool to the MCP server, in the order
+// tools/list shows them. mcptool checks each schema against its argument
+// struct (closed, the same names) and decodes the arguments before the tool
+// runs (ADR-0002).
+func Register(ms *mcptool.Server, c *client.Client, cfg *config.Config, logger *slog.Logger) error {
 	d := &deps{client: c, cfg: cfg, logger: logger}
-
-	srv.RegisterTool(runQueryTool, d.runQuery)
-	srv.RegisterTool(startQueryTool, d.startQuery)
-	srv.RegisterTool(checkJobTool, d.checkJob)
-	srv.RegisterTool(getResultsTool, d.getResults)
-	srv.RegisterTool(cancelJobTool, d.cancelJob)
-	srv.RegisterTool(listIndexesTool, d.listIndexes)
-	srv.RegisterTool(listSourcetypesTool, d.listSourcetypes)
-	srv.RegisterTool(listSavedSearchesTool, d.listSavedSearches)
-	srv.RegisterTool(runSavedSearchTool, d.runSavedSearch)
-	srv.RegisterTool(getUsageTool, d.getUsage)
+	for _, add := range []func() error{
+		func() error { return mcptool.Add(ms, runQueryTool, d.runQuery) },
+		func() error { return mcptool.Add(ms, startQueryTool, d.startQuery) },
+		func() error { return mcptool.Add(ms, checkJobTool, d.checkJob) },
+		func() error { return mcptool.Add(ms, getResultsTool, d.getResults) },
+		func() error { return mcptool.Add(ms, cancelJobTool, d.cancelJob) },
+		func() error { return mcptool.AddNoArgs(ms, listIndexesTool, d.listIndexes) },
+		func() error { return mcptool.Add(ms, listSourcetypesTool, d.listSourcetypes) },
+		func() error { return mcptool.AddNoArgs(ms, listSavedSearchesTool, d.listSavedSearches) },
+		func() error { return mcptool.Add(ms, runSavedSearchTool, d.runSavedSearch) },
+		func() error { return mcptool.AddNoArgs(ms, getUsageTool, d.getUsage) },
+	} {
+		if err := add(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkGuard rejects SPL containing blocked destructive commands.
 func (d *deps) checkGuard(query string) error {
 	if blocked := spl.CheckSafe(query, d.cfg.AllowCommands); blocked != "" {
-		return toolerr.Newf(toolerr.CodeUnsafeSPL,
+		return mcptool.Errorf(toolerr.CodeUnsafeSPL,
 			"SPL contains blocked command %q (write/delete commands are rejected by default; allow it via [server] allow_commands in config if intentional)",
 			blocked).
 			WithDetails(map[string]any{"blocked_command": blocked})
@@ -70,7 +79,7 @@ func (d *deps) maxRows(override *int) (int, error) {
 		return d.cfg.MaxRows, nil
 	}
 	if *override < 0 {
-		return 0, toolerr.New(toolerr.CodeInvalidArguments, "max_rows must be >= 0 (0 means no cap)")
+		return 0, mcptool.NewError(toolerr.CodeInvalidArguments, "max_rows must be >= 0 (0 means no cap)").With("argument", "max_rows")
 	}
 	return *override, nil
 }
@@ -117,42 +126,4 @@ func (d *deps) shapeResults(sid string, rows []json.RawMessage, total, offset, m
 		"%d of %d fetched rows were dropped by max_rows (%d). total_rows is exact; page with get_results offset/count, or raise max_rows if your context can hold it.",
 		res.OmittedRows, len(rows), maxRows)
 	return res
-}
-
-// parseArgs decodes a tool's arguments strictly: an argument the tool does not
-// declare is refused by name. Every tool decodes through here, including the
-// ones that take no arguments — "none" still means none, not any.
-//
-// The closed `additionalProperties: false` on each descriptor's InputSchema is
-// only the declared half of org ADR-021 §4 — what a schema-checking client
-// refuses before the call. This is the half that actually refuses, and it is
-// needed because not every client checks the schema and a caller speaking
-// JSON-RPC directly checks nothing. Without it a misspelt `max_rows` left the
-// cap unbound and the call fell back to the configured default while reading
-// as though the caller's number had been honoured — which undercuts the exact
-// count this server exists to give.
-func parseArgs(args json.RawMessage, into any) error {
-	trimmed := bytes.TrimSpace(args)
-	// Omitted or null arguments mean the empty object, not an error: a tool
-	// whose arguments are all optional is legitimately called with none.
-	if len(trimmed) == 0 || string(trimmed) == "null" {
-		trimmed = []byte(`{}`)
-	}
-	dec := json.NewDecoder(bytes.NewReader(trimmed))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(into); err != nil {
-		return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: %v", err)
-	}
-	// encoding/json matches names case-insensitively; the schema does not, so
-	// a declared name spelt in another case (MAX_ROWS) is refused by name too.
-	var names map[string]json.RawMessage
-	if json.Unmarshal(trimmed, &names) == nil {
-		declared := argNames(into)
-		for n := range names {
-			if !declared(n) {
-				return toolerr.Newf(toolerr.CodeInvalidArguments, "invalid arguments: json: unknown field %q", n)
-			}
-		}
-	}
-	return nil
 }

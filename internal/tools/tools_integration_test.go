@@ -46,7 +46,7 @@ func TestLive_RunQuery_ExactCountInline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	out, err := d.runQuery(ctx, mustJSON(t, map[string]any{
+	out, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{
 		"spl": `| makeresults count=7 | streamstats count as n | fields n`,
 	}))
 	if err != nil {
@@ -67,7 +67,7 @@ func TestLive_RunQuery_MaxRowsCap(t *testing.T) {
 	defer cancel()
 
 	const total = 250
-	out, err := d.runQuery(ctx, mustJSON(t, map[string]any{
+	out, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{
 		"spl": `| makeresults count=250 | streamstats count as n | fields n`,
 	}))
 	if err != nil {
@@ -97,7 +97,7 @@ func TestLive_RunQuery_CapThenPage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	out, err := d.runQuery(ctx, mustJSON(t, map[string]any{
+	out, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{
 		"spl": `| makeresults count=20 | streamstats count as n | fields n`,
 	}))
 	if err != nil {
@@ -112,7 +112,7 @@ func TestLive_RunQuery_CapThenPage(t *testing.T) {
 	}
 
 	// The job is still alive — page the next slice from the same SID.
-	out, err = d.getResults(ctx, mustJSON(t, map[string]any{
+	out, err = d.getResults(ctx, argsOf[getResultsArgs](t, map[string]any{
 		"sid": res.SID, "offset": 5, "count": 5,
 	}))
 	if err != nil {
@@ -130,7 +130,7 @@ func TestLive_AsyncFlow(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	out, err := d.startQuery(ctx, mustJSON(t, map[string]any{
+	out, err := d.startQuery(ctx, argsOf[startQueryArgs](t, map[string]any{
 		"spl": `| makeresults count=4 | eval tag="async"`,
 	}))
 	if err != nil {
@@ -140,7 +140,7 @@ func TestLive_AsyncFlow(t *testing.T) {
 
 	deadline := time.Now().Add(90 * time.Second)
 	for {
-		out, err = d.checkJob(ctx, mustJSON(t, map[string]any{"sid": sid}))
+		out, err = d.checkJob(ctx, argsOf[sidArgs](t, map[string]any{"sid": sid}))
 		if err != nil {
 			t.Fatalf("checkJob: %v", err)
 		}
@@ -156,7 +156,7 @@ func TestLive_AsyncFlow(t *testing.T) {
 		t.Errorf("result_count = %d, want 4", got)
 	}
 
-	out, err = d.getResults(ctx, mustJSON(t, map[string]any{"sid": sid}))
+	out, err = d.getResults(ctx, argsOf[getResultsArgs](t, map[string]any{"sid": sid}))
 	if err != nil {
 		t.Fatalf("getResults: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestLive_CancelJob(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	out, err := d.startQuery(ctx, mustJSON(t, map[string]any{
+	out, err := d.startQuery(ctx, argsOf[startQueryArgs](t, map[string]any{
 		"spl": "index=* | head 1", "earliest_time": "0", "latest_time": "now",
 	}))
 	if err != nil {
@@ -180,7 +180,7 @@ func TestLive_CancelJob(t *testing.T) {
 	}
 	sid := out.(map[string]any)["sid"].(string)
 
-	out, err = d.cancelJob(ctx, mustJSON(t, map[string]any{"sid": sid}))
+	out, err = d.cancelJob(ctx, argsOf[sidArgs](t, map[string]any{"sid": sid}))
 	if err != nil {
 		t.Fatalf("cancelJob: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestLive_JobFailed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	_, err := d.runQuery(ctx, mustJSON(t, map[string]any{
+	_, err := d.runQuery(ctx, argsOf[runQueryArgs](t, map[string]any{
 		"spl": `| thisisnotarealcommand`,
 	}))
 	if err == nil {

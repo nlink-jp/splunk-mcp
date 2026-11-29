@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/nlink-jp/splunk-mcp/internal/mcpserver"
+	"github.com/nlink-jp/mcptool"
+
 	"github.com/nlink-jp/splunk-mcp/internal/toolerr"
 )
 
-var startQueryTool = mcpserver.Tool{
+var startQueryTool = mcptool.Tool{
 	Name: "start_query",
 	Description: "Start a SPL search asynchronously and return its SID immediately. " +
 		"Use for long-running searches: poll check_job until is_done, then fetch with get_results.",
@@ -30,13 +31,9 @@ type startQueryArgs struct {
 	LatestTime   string `json:"latest_time"`
 }
 
-func (d *deps) startQuery(ctx context.Context, args json.RawMessage) (any, error) {
-	var a startQueryArgs
-	if err := parseArgs(args, &a); err != nil {
-		return nil, err
-	}
+func (d *deps) startQuery(ctx context.Context, a startQueryArgs) (any, error) {
 	if a.SPL == "" {
-		return nil, toolerr.New(toolerr.CodeMissingArgument, "spl is required")
+		return nil, mcptool.NewError(toolerr.CodeInvalidArguments, "spl is required").With("argument", "spl")
 	}
 	if err := d.checkGuard(a.SPL); err != nil {
 		return nil, err

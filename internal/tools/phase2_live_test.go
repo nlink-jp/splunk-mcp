@@ -21,7 +21,7 @@ func TestLive_ListIndexes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	out, err := d.listIndexes(ctx, nil)
+	out, err := d.listIndexes(ctx)
 	if err != nil {
 		t.Fatalf("listIndexes: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestLive_ListSourcetypes(t *testing.T) {
 	defer cancel()
 
 	// _internal always has splunkd logs in a running container.
-	out, err := d.listSourcetypes(ctx, mustJSON(t, map[string]any{"index": "_internal"}))
+	out, err := d.listSourcetypes(ctx, argsOf[listSourcetypesArgs](t, map[string]any{"index": "_internal"}))
 	if err != nil {
 		t.Fatalf("listSourcetypes: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestLive_SavedSearches_ListAndRun(t *testing.T) {
 	liveSavedSearchFixture(t, fixture, `| makeresults count=2 | eval src="fixture"`)
 
 	// list_saved_searches must show the fixture with its SPL.
-	out, err := d.listSavedSearches(ctx, nil)
+	out, err := d.listSavedSearches(ctx)
 	if err != nil {
 		t.Fatalf("listSavedSearches: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestLive_SavedSearches_ListAndRun(t *testing.T) {
 
 	// run_saved_search executes it under the exact-count contract.
 	// The name contains spaces — also exercises path escaping end to end.
-	out, err = d.runSavedSearch(ctx, mustJSON(t, map[string]any{"name": fixture}))
+	out, err = d.runSavedSearch(ctx, argsOf[runSavedSearchArgs](t, map[string]any{"name": fixture}))
 	if err != nil {
 		t.Fatalf("runSavedSearch: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestLive_RunSavedSearch_NotFound(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 
-	_, err := d.runSavedSearch(ctx, mustJSON(t, map[string]any{"name": "definitely-not-a-real-saved-search"}))
+	_, err := d.runSavedSearch(ctx, argsOf[runSavedSearchArgs](t, map[string]any{"name": "definitely-not-a-real-saved-search"}))
 	te := asToolErr(t, err)
 	if te.Code != "saved_search_not_found" {
 		t.Errorf("code = %q, want saved_search_not_found", te.Code)

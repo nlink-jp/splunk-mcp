@@ -76,7 +76,8 @@ config.example.toml        Template config (one file per Splunk host)
   `make integration-test` provisions them from the container. Harness ported
   from splunk-cli (`scripts/splunk-up.sh` / `splunk-down.sh`); details in
   BUILD.md.
-- Calls run one at a time (`Workers: 1`), so a long run_query holds the
+- Calls run one at a time (mcptool's default of one worker; `serve.go` sets
+  no `Workers` of its own and `serve_options_test.go` holds that), so a long run_query holds the
   ones behind it; get_usage steers agents to start_query for anything slow.
   `notifications/cancelled` cancels the call (it gets no answer): a search
   not yet started is not started, one already started keeps running in

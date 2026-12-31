@@ -11,6 +11,10 @@ All notable changes to this project will be documented in this file.
   archive that does.
 - Linux archives record `root:root` as the owner of every file. They named the
   account that built them.
+- Built with Go 1.27.5, which `go.mod` now requires (it was 1.24.5). The
+  published binaries were built with Go 1.27.4, whose standard library has
+  GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051 and
+  GO-2026-7052.
 
 ## [0.6.0] - 2026-11-29
 
